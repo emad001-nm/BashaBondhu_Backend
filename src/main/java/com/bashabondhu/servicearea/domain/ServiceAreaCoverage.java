@@ -2,11 +2,13 @@ package com.bashabondhu.servicearea.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
+import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
@@ -22,6 +24,9 @@ public class ServiceAreaCoverage {
     private UUID locationId;
     @Column(nullable = false)
     private boolean active;
+    @Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "coverage_status", length = 24)
+    private ServiceCoverageStatus status;
     @Column(name = "manager_id")
     private UUID managerId;
     @Column(name = "regional_operator_id")
@@ -35,7 +40,7 @@ public class ServiceAreaCoverage {
 
     public ServiceAreaCoverage(UUID locationId, boolean active, UUID managerId, UUID regionalOperatorId) {
         this.locationId = locationId;
-        update(active, managerId, regionalOperatorId);
+        update(active ? ServiceCoverageStatus.ACTIVE : ServiceCoverageStatus.NOT_AVAILABLE, managerId, regionalOperatorId);
     }
 
     public ServiceAreaCoverage(UUID id, UUID locationId, boolean active, UUID managerId, UUID regionalOperatorId,
@@ -47,16 +52,22 @@ public class ServiceAreaCoverage {
     }
 
     public void update(boolean active, UUID managerId, UUID regionalOperatorId) {
-        this.active = active;
+        update(active ? ServiceCoverageStatus.ACTIVE : ServiceCoverageStatus.NOT_AVAILABLE, managerId, regionalOperatorId);
+    }
+    public void update(ServiceCoverageStatus status, UUID managerId, UUID regionalOperatorId) {
+        this.status = java.util.Objects.requireNonNull(status, "Coverage status is required.");
+        this.active = status == ServiceCoverageStatus.ACTIVE;
         this.managerId = managerId;
         this.regionalOperatorId = regionalOperatorId;
     }
 
     @PrePersist void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
+    @PostLoad void migrateLegacyStatus() { if (status == null) status = active ? ServiceCoverageStatus.ACTIVE : ServiceCoverageStatus.NOT_AVAILABLE; }
     @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getLocationId() { return locationId; }
     public boolean isActive() { return active; }
+    public ServiceCoverageStatus getStatus() { return status == null ? (active ? ServiceCoverageStatus.ACTIVE : ServiceCoverageStatus.NOT_AVAILABLE) : status; }
     public UUID getManagerId() { return managerId; }
     public UUID getRegionalOperatorId() { return regionalOperatorId; }
     public Instant getCreatedAt() { return createdAt; }

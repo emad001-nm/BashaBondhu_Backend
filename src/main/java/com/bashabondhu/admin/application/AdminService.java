@@ -9,6 +9,8 @@ import com.bashabondhu.auth.domain.UserAccount;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
 import com.bashabondhu.catalog.persistence.ServiceOfferingRepository;
 import com.bashabondhu.catalog.persistence.ServiceCategoryRepository;
+import com.bashabondhu.booking.domain.BookingStatus;
+import com.bashabondhu.booking.persistence.BookingRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.data.domain.Page;
@@ -24,6 +26,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -34,13 +37,15 @@ public class AdminService {
     private final AdminAuditRepository audits;
     private final ServiceOfferingRepository services;
     private final ServiceCategoryRepository categories;
+    private final BookingRepository bookings;
 
     public AdminService(UserAccountRepository users, AdminAuditRepository audits, ServiceOfferingRepository services,
-                        ServiceCategoryRepository categories) {
+                        ServiceCategoryRepository categories, BookingRepository bookings) {
         this.users = users;
         this.audits = audits;
         this.services = services;
         this.categories = categories;
+        this.bookings = bookings;
     }
 
     @Transactional(readOnly = true)
@@ -72,8 +77,12 @@ public class AdminService {
                 List.of(), List.of(), List.of(), List.of());
         var platform = new AdminOverviewView.PlatformMetrics(categories.countByActiveTrue(), services.countByActiveTrue(),
                 null, null, null, null);
+        var bookingMetrics = new AdminOverviewView.BookingMetrics(bookings.count(),
+                bookings.countByStatus(BookingStatus.PENDING), bookings.countByStatus(BookingStatus.CONFIRMED),
+                bookings.countByStatus(BookingStatus.ACTIVE), bookings.countByStatus(BookingStatus.COMPLETED),
+                bookings.countByStatus(BookingStatus.CANCELLED), bookings.countByStatus(BookingStatus.DISPUTED));
         return new AdminOverviewView(metrics,
-                new AdminOverviewView.BookingMetrics(null, null, null, null, null, null, null),
+                bookingMetrics,
                 new AdminOverviewView.FinancialMetrics(null, null, null, null, null, null, null),
                 platform, charts);
     }
@@ -166,12 +175,21 @@ public class AdminService {
     }
 
     @Transactional(readOnly = true)
-    public Page<AdminAuditView> auditLog(UUID actorId, String entityType, Pageable pageable) {
+    public Page<AdminAuditView> auditLog(UUID actorId, String actorRole, String actionType, String entityType,
+                                         String entityId, Instant from, Instant to, Pageable pageable) {
         Specification<AdminAuditRecord> specification = (root, query, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
             if (actorId != null) predicates.add(builder.equal(root.get("actorId"), actorId));
+            if (actorRole != null && !actorRole.isBlank()) predicates.add(builder.equal(
+                    builder.lower(root.get("actorRole")), actorRole.trim().toLowerCase()));
+            if (actionType != null && !actionType.isBlank()) predicates.add(builder.like(
+                    builder.lower(root.get("actionType")), "%" + actionType.trim().toLowerCase() + "%"));
             if (entityType != null && !entityType.isBlank()) predicates.add(builder.equal(
                     builder.lower(root.get("entityType")), entityType.trim().toLowerCase()));
+            if (entityId != null && !entityId.isBlank()) predicates.add(builder.like(
+                    builder.lower(root.get("entityId")), "%" + entityId.trim().toLowerCase() + "%"));
+            if (from != null) predicates.add(builder.greaterThanOrEqualTo(root.get("occurredAt"), from));
+            if (to != null) predicates.add(builder.lessThan(root.get("occurredAt"), to));
             return builder.and(predicates.toArray(Predicate[]::new));
         };
         return audits.findAll(specification, pageable).map(this::toView);
@@ -183,7 +201,8 @@ public class AdminService {
     }
 
     private AdminAuditView toView(AdminAuditRecord audit) {
-        return new AdminAuditView(audit.getId(), audit.getActorId(), audit.getActionType(), audit.getEntityType(),
-                audit.getEntityId(), audit.getPreviousValue(), audit.getNewValue(), audit.getRemoteAddress(), audit.getOccurredAt());
+        return new AdminAuditView(audit.getId(), audit.getActorId(), audit.getActorRole(), audit.getActionType(), audit.getEntityType(),
+                audit.getEntityId(), audit.getPreviousValue(), audit.getNewValue(), audit.getRemoteAddress(),
+                audit.getUserAgent(), audit.getOccurredAt());
     }
 }

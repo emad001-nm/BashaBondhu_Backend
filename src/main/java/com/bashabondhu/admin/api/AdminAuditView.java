@@ -3,6 +3,6 @@ package com.bashabondhu.admin.api;
 import java.time.Instant;
 import java.util.UUID;
 
-public record AdminAuditView(UUID id, UUID actorId, String actionType, String entityType,
+public record AdminAuditView(UUID id, UUID actorId, String actorRole, String actionType, String entityType,
                              String entityId, String previousValue, String newValue,
-                             String remoteAddress, Instant occurredAt) {}
+                             String remoteAddress, String userAgent, Instant occurredAt) {}

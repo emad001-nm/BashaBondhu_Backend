@@ -17,41 +17,47 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/service-categories")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_SERVICE_VIEW','PERM_SERVICE_CREATE','PERM_SERVICE_UPDATE')")
 public class AdminServiceCategoryController {
     private final ServiceCategoryManagementService categories;
     public AdminServiceCategoryController(ServiceCategoryManagementService categories) { this.categories = categories; }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_VIEW')")
     public List<ServiceCategoryView> list(@RequestParam(defaultValue = "false") boolean activeOnly) {
         return categories.list(activeOnly);
     }
 
     @GetMapping("/{parentId}/subcategories")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_VIEW')")
     public List<ServiceCategoryView> subcategories(@PathVariable UUID parentId,
                                                     @RequestParam(defaultValue = "false") boolean activeOnly) {
         return categories.subcategories(parentId, activeOnly);
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_CREATE')")
     public ServiceCategoryView create(@AuthenticationPrincipal UUID actorId,
             @Valid @RequestBody ServiceCategoryRequest request, jakarta.servlet.http.HttpServletRequest http) {
         return categories.create(actorId, request, http.getRemoteAddr());
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ServiceCategoryView update(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody ServiceCategoryRequest request, jakarta.servlet.http.HttpServletRequest http) {
         return categories.update(actorId, id, request, http.getRemoteAddr());
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ServiceCategoryView status(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody CategoryStatusRequest request, jakarta.servlet.http.HttpServletRequest http) {
         return categories.changeStatus(actorId, id, request.active(), request.reason(), http.getRemoteAddr());
     }
 
     @PostMapping(value = "/images", consumes = "multipart/form-data")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public CategoryImageUploadView uploadImage(@AuthenticationPrincipal UUID actorId,
             @RequestPart("file") MultipartFile file, jakarta.servlet.http.HttpServletRequest http) throws IOException {
         if (file.isEmpty() || file.getSize() > 5L * 1024 * 1024)

@@ -1,13 +1,13 @@
 # BashaBondhu Backend
 
-Java 21 / Spring Boot modular-monolith API. Current implementation is the initial platform foundation and customer account authentication slice.
+Java 21 / Spring Boot modular-monolith API for the BashaBondhu marketplace and Admin workspace.
 
 ## Run locally
 
 1. Copy `.env.example` to `.env`, then replace `JWT_SECRET` with the output of `openssl rand -base64 32`. The app imports `.env` from its working directory.
-2. Use either local XAMPP MariaDB (port 3306, defaults in `.env.example) or the Compose MySQL service (port 3307; set `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` to the Compose values).
-3. Start Redis with `docker compose up -d redis` if it is not already running.
-4. Run `mvn spring-boot:run` from this directory.
+2. Start the project database and Redis with `docker compose up -d mysql redis`. The `.env.example` values match this Compose setup (MySQL host port 3307). If using XAMPP MariaDB instead, change `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` for that local server.
+3. Run IntelliJ with this backend directory as its working directory so Spring loads `.env`.
+4. Or run `mvn spring-boot:run` from this directory. When building through Docker on the shared NTFS workspace, use `./build-backend.sh clean package -DskipTests`. The script uses a persistent Docker Maven cache and makes generated `target/` files writable by IntelliJ, even when Docker maps its build user to `nobody`.
 
 Hibernate creates or updates tables from mapped JPA entities (`JPA_DDL_AUTO`, default `update`). This is for local development; set `JPA_DDL_AUTO=validate` in deployed environments after applying a reviewed database schema change process. Never use the sample local passwords in a deployed environment.
 
@@ -29,21 +29,104 @@ Hibernate creates or updates tables from mapped JPA entities (`JPA_DDL_AUTO`, de
 | GET | `/api/v1/admin/locations` | ADMIN | Read the stored nationwide location hierarchy |
 | GET | `/api/v1/admin/locations/children` | ADMIN | Read root locations or children of a selected parent |
 | POST | `/api/v1/admin/locations` | ADMIN | Add a location at a validated hierarchy level |
-| PUT | `/api/v1/admin/locations/{id}` | ADMIN | Update name, code, service availability or operator assignment |
+| PUT | `/api/v1/admin/locations/{id}` | ADMIN | Update location name, code or regional operator assignment |
 | PATCH | `/api/v1/admin/locations/{id}/status` | ADMIN | Activate/deactivate a location with an audit reason |
 | POST | `/api/v1/admin/locations/import` | ADMIN | Import validated location rows in parent-first order |
 | GET | `/api/v1/admin/services` | ADMIN | Search, filter and paginate service catalogue entries |
 | POST | `/api/v1/admin/services` | ADMIN | Create an inactive service catalogue entry |
-| PUT | `/api/v1/admin/services/{id}` | ADMIN | Update service catalogue details and pricing |
+| PUT | `/api/v1/admin/services/{id}` | ADMIN | Update service catalogue details; use pricing versions to change prices |
 | PATCH | `/api/v1/admin/services/{id}/status` | ADMIN | Activate/deactivate a service with an audit reason |
 | GET | `/api/v1/admin/service-categories` | ADMIN | List categories and subcategories, including inactive records |
 | GET | `/api/v1/admin/service-categories/{parentId}/subcategories` | ADMIN | List a main category's subcategories |
 | POST | `/api/v1/admin/service-categories` | ADMIN | Create an inactive main category or subcategory |
 | PUT | `/api/v1/admin/service-categories/{id}` | ADMIN | Update category name, description, icon, image URL and display order |
 | PATCH | `/api/v1/admin/service-categories/{id}/status` | ADMIN | Activate/deactivate a category with an audit reason |
+| GET | `/api/v1/admin/pricing` | ADMIN | Search and paginate service pricing summaries |
+| GET | `/api/v1/admin/pricing/{serviceId}/history` | ADMIN | Read effective-dated pricing versions |
+| POST | `/api/v1/admin/pricing/{serviceId}/versions` | ADMIN | Schedule a validated price version with regional rules and an audit reason |
+| GET | `/api/v1/admin/service-areas` | ADMIN | Review effective location coverage and provider availability |
+| PUT | `/api/v1/admin/service-areas/{locationId}` | ADMIN | Activate/deactivate coverage and assign service staff |
+| GET | `/api/v1/admin/bookings` | ADMIN | Search and filter bookings by reference, people, service, location and status |
+| GET | `/api/v1/admin/bookings/summary` | ADMIN | Read booking lifecycle and delayed-booking totals |
+| GET | `/api/v1/admin/bookings/{id}` | ADMIN | Read booking details and cancellation/dispute information |
+| GET | `/api/v1/admin/bookings/{id}/status-history` | ADMIN | Read booking lifecycle history |
+| PATCH | `/api/v1/admin/bookings/{id}/status` | ADMIN | Apply a reasoned, audited administrative status override |
+| GET/POST | `/api/v1/admin/bookings/{id}/notes` | ADMIN | Read or add audited booking investigation notes |
+| GET | `/api/v1/admin/quotations` | ADMIN | Search quotation references and filter expiry, complaints, status and price flags |
+| GET | `/api/v1/admin/quotations/summary` | ADMIN | Read response, acceptance, expiry, complaint and price-review totals |
+| GET/PUT | `/api/v1/admin/quotations/policy` | ADMIN | Read or update quote validity and price review rules; updates require an audited reason |
+| GET | `/api/v1/admin/quotations/{id}/history` | ADMIN | Read administrative quotation status history |
+| PATCH | `/api/v1/admin/quotations/{id}/status` | ADMIN | Apply a reasoned, audited admin decision to a quote awaiting a response |
+| GET | `/api/v1/admin/payments` | ADMIN | Search transaction or gateway references and filter failed/unreconciled payments |
+| GET | `/api/v1/admin/payments/summary` | ADMIN | Read payment states, callback duplicates and reconciliation queue totals |
+| GET | `/api/v1/admin/payments/{id}` | ADMIN | Read payment transaction details without changing the ledger record |
+| GET | `/api/v1/admin/payments/{id}/callbacks` | ADMIN | Review recorded gateway callback deliveries and duplicate markers |
+| GET/POST | `/api/v1/admin/payments/{id}/reconciliations` | ADMIN | Read or append an audited reconciliation review; payment row remains unchanged |
+| GET | `/api/v1/admin/commissions/rules` | ADMIN | Review versioned platform, service and provider commission rules |
+| POST | `/api/v1/admin/commissions/rules` | ADMIN | Append a validated rule version with target, rate, effective date and reason |
+| GET | `/api/v1/admin/commissions/report` | ADMIN | Report gross processed value, platform earnings and provider earnings by period and currency |
+| GET | `/api/v1/admin/commissions/ledger` | ADMIN | Review immutable commission snapshots for a report period |
+| GET | `/api/v1/admin/payouts` | ADMIN | Search and filter provider payout requests |
+| GET | `/api/v1/admin/payouts/summary` | ADMIN | Read payout lifecycle totals |
+| GET | `/api/v1/admin/payouts/{id}` | ADMIN | View request and masked payout information |
+| GET | `/api/v1/admin/payouts/providers/{providerId}/balance` | ADMIN | Read commission earnings, paid, reserved and available balance by currency |
+| GET | `/api/v1/admin/payouts/{id}/history` | ADMIN | Read the payout status history |
+| PATCH | `/api/v1/admin/payouts/{id}/payout-information` | ADMIN | Verify payout details or request an update, with an audit reason |
+| PATCH | `/api/v1/admin/payouts/{id}/decision` | ADMIN | Approve/reject, start processing or confirm completion with a reason |
+| GET | `/api/v1/admin/refunds` | ADMIN | Search and filter refund requests by requester and status |
+| GET | `/api/v1/admin/refunds/summary` | ADMIN | Review refund lifecycle totals |
+| GET | `/api/v1/admin/refunds/{id}/evidence` | ADMIN | Read evidence metadata; access is audited |
+| GET | `/api/v1/admin/refunds/evidence/{evidenceId}/preview` | ADMIN | Preview private evidence; document access is audited |
+| GET/POST | `/api/v1/admin/refunds/{id}/notes` | ADMIN | Read/add evidence, dispute or general review notes |
+| GET | `/api/v1/admin/refunds/{id}/history` | ADMIN | Review refund decision and execution history |
+| PATCH | `/api/v1/admin/refunds/{id}/decision` | ADMIN | Record review, approval, rejection and gateway/finance execution result |
+| GET | `/api/v1/admin/reviews/summary` | ADMIN | Read review visibility, open report, pending response and activity-signal totals |
+| GET | `/api/v1/admin/reviews` | ADMIN | Search and filter reviews by visibility, rating, open reports and recent review activity |
+| GET | `/api/v1/admin/reviews/{id}` | ADMIN | Read immutable customer rating/text, provider response, reports, notes and moderation history |
+| PATCH | `/api/v1/admin/reviews/{id}/decision` | ADMIN | Hide or restore a review with a reason and published policy reference |
+| PATCH | `/api/v1/admin/reviews/responses/{responseId}/decision` | ADMIN | Approve or hide a provider response with a reason and policy reference |
+| PATCH | `/api/v1/admin/reviews/reports/{reportId}/decision` | ADMIN | Investigate, resolve or reject a reported review with a recorded reason |
+| POST | `/api/v1/admin/reviews/{id}/notes` | ADMIN | Add an internal general, evidence or policy investigation note |
+| GET | `/api/v1/admin/disputes/summary` | ADMIN | Read open, review, awaiting-evidence and refund-authorization totals |
+| GET | `/api/v1/admin/disputes` | ADMIN | Search and filter complaint/dispute cases by kind and status |
+| GET | `/api/v1/admin/disputes/{id}` | ADMIN | Review case evidence, booking timeline, payment history and final decision |
+| PATCH | `/api/v1/admin/disputes/{id}/handler` | ADMIN | Assign an active service manager or support agent with a reason |
+| PATCH | `/api/v1/admin/disputes/{id}/status` | ADMIN | Advance investigation status with a recorded reason |
+| PATCH | `/api/v1/admin/disputes/{id}/decision` | ADMIN | Record a final resolution and optionally authorize a bounded refund |
+| GET | `/api/v1/admin/disputes/evidence/{evidenceId}/preview` | ADMIN | Preview private customer/provider evidence; access is audited |
+| POST | `/api/v1/disputes` | CUSTOMER/PROVIDER | Open a case for a booking in which the caller is a participant |
+| POST | `/api/v1/disputes/{id}/evidence/upload-url` | CUSTOMER/PROVIDER | Request a short-lived private S3 upload URL for case evidence |
+| GET | `/api/v1/admin/promotions/summary` | ADMIN | Read current campaign, scheduled, expired and usage totals |
+| GET | `/api/v1/admin/promotions` | ADMIN | Search and filter coupon campaigns by lifecycle state |
+| GET | `/api/v1/admin/promotions/options/services` | ADMIN | Read active service options for campaign eligibility |
+| GET | `/api/v1/admin/promotions/options/locations` | ADMIN | Read active location options for campaign eligibility |
+| POST | `/api/v1/admin/promotions` | ADMIN | Create a coupon with validated discount, limits, dates and eligibility |
+| PUT | `/api/v1/admin/promotions/{id}` | ADMIN | Update campaign settings while keeping coupon code stable |
+| PATCH | `/api/v1/admin/promotions/{id}/status` | ADMIN | Activate/deactivate a coupon with an audit reason |
+| GET | `/api/v1/admin/warranty/summary` | ADMIN | Read active policy and claim outcome totals |
+| GET/POST | `/api/v1/admin/warranty/policies` | ADMIN | Review or create service-specific warranty terms and durations |
+| PUT | `/api/v1/admin/warranty/policies/{id}` | ADMIN | Update policy duration, effective date, terms and publication state |
+| GET | `/api/v1/admin/warranty/claims` | ADMIN | Search and filter customer warranty claims |
+| GET | `/api/v1/admin/warranty/claims/{id}` | ADMIN | Read warranty claim details and applied policy snapshot |
+| PATCH | `/api/v1/admin/warranty/claims/{id}/review` | ADMIN | Record the start of a claim review with a reason |
+| PATCH | `/api/v1/admin/warranty/claims/{id}/decision` | ADMIN | Approve or reject a claim with a decision reason |
+| POST | `/api/v1/warranty/claims` | CUSTOMER | Submit a claim for an owned completed booking within an active warranty |
+| GET | `/api/v1/admin/notifications/summary` | ADMIN | Read announcement, rule and delivery totals |
+| GET | `/api/v1/admin/notifications/capabilities` | ADMIN | Read connected-channel capability and integration state |
+| GET/PUT | `/api/v1/admin/notifications/rules` | ADMIN | Review or configure event/channel notification rules |
+| GET | `/api/v1/admin/notifications/templates` | ADMIN | Review message templates by event and channel |
+| POST | `/api/v1/admin/notifications/templates` | ADMIN | Create a validated channel-specific template |
+| PUT | `/api/v1/admin/notifications/templates/{id}` | ADMIN | Update a template while preserving its event/channel identity |
+| GET | `/api/v1/admin/notifications/announcements` | ADMIN | Search and filter platform announcements |
+| POST | `/api/v1/admin/notifications/announcements` | ADMIN | Create an announcement draft with channels and schedule |
+| PUT | `/api/v1/admin/notifications/announcements/{id}` | ADMIN | Update an unarchived announcement |
+| PATCH | `/api/v1/admin/notifications/announcements/{id}/publish` | ADMIN | Publish now or schedule an announcement |
+| PATCH | `/api/v1/admin/notifications/announcements/{id}/archive` | ADMIN | Archive an announcement with an audit reason |
+| GET | `/api/v1/admin/notifications/deliveries` | ADMIN | Inspect recorded notification delivery states |
 | POST | `/api/v1/admin/service-categories/images` | ADMIN | Validate and upload a PNG/JPEG/WebP category image (max 5 MB) |
 | GET | `/api/v1/categories` | Public | Browse active categories and subcategories |
 | GET | `/api/v1/admin/audit-logs` | ADMIN | Read paginated admin audit records |
+| GET / PUT | `/api/v1/admin/system-settings` | ADMIN | Read or update platform identity, locale, policies, legal text and maintenance flag |
 | GET | `/api/v1/services` | Public | Browse active catalogue services |
 | GET | `/api/v1/services/{id}` | Public | Read active service details |
 | GET | `/actuator/health` | Public | Health probe |
@@ -57,8 +140,34 @@ For a local admin dashboard, set `BOOTSTRAP_ADMIN_ENABLED=true`, `BOOTSTRAP_ADMI
 
 ## Current implementation boundary
 
-The API foundation includes validation, BCrypt password hashing, role claims, stateless bearer-token authentication, CORS configuration, common errors and JPA-managed account, catalogue, manager, provider-verification, location and admin-audit tables. Service catalogue records persist ordered included tasks, excluded tasks, customer requirements and warranty eligibility. Manager category, division, permission assignments and account status changes are stored and audited. Manager accounts are created inactive and need to be activated separately. Manager permission records are available to the admin workflow; enforcement of those fine-grained permissions in future manager-facing APIs still needs to be added alongside those modules. Location records use database-provided names and codes, parent references, service availability and regional operator assignments. The import endpoint accepts a JSON batch with rows ordered parent-first; the admin UI parses CSV into this request. Booking/quotation, payment/commission/payout/refunds, reports, promotions, notifications and support operations still need their respective modules and admin APIs.
+The API foundation includes validation, BCrypt password hashing, role claims, stateless bearer-token authentication, CORS configuration, common errors and JPA-managed account, catalogue, manager, provider-verification, location, pricing, booking, quotation, payment, commission, payout, refund and admin-audit tables. Service catalogue records persist ordered included tasks, excluded tasks, customer requirements and warranty eligibility. Pricing changes are stored as effective-dated versions; regional adjustments, additional charges and administrator reasons are retained in version history. Manager category, division, permission assignments and account status changes are stored and audited. Manager accounts are created inactive and need to be activated separately. Manager profiles retain their category, region and legacy permission assignments; those legacy permission grants are mapped into the same backend authorities used by role-based access control. Location names and codes come from database records; service coverage is stored separately and may inherit from parent locations. The location import endpoint accepts rows ordered parent-first; the Admin UI parses CSV into this request. The booking API currently provides Admin review, override history and investigation notes. It does not yet create bookings from the customer workflow. The quotation module provides an Admin review API, expiry and acceptance summaries, current service-baseline price flags, complaint visibility, reasoned policy edits and audited status changes. It does not yet create quotations from provider/customer workflows. The payment module provides read-only transaction review, failed/unreconciled filters, callback receipt inspection and append-only reconciliation notes. Gateway adapters, payment creation and verified callback ingestion still need to be connected before live payment activity can populate these tables. Commission rules are append-only versions by platform, service or provider scope, with effective dates and required reasons. Calculation precedence is provider, service, then platform; commission is gross service value multiplied by the effective rate and rounded to two decimals, with provider earnings as the remainder. The immutable commission ledger is written by `CommissionCalculationService` for succeeded payments when the service workflow calls it. As the payment/booking completion workflow is not connected yet, live commission records are not produced by this admin module alone. Payout admin supports masked destination review, provider balance calculations, verified-information gating, reasoned status transitions and payout history. It does not yet receive requests from a provider-facing payout submission workflow. Refund admin provides request review, status history, dispute/evidence notes and audited private evidence preview through the configured private S3 bucket. Status progression requires a reason; processing/completion/failure also require a gateway or controlled-finance execution reference. Refund request intake and evidence upload are not connected to customer/provider workflows yet, so these tables remain empty until those flows are added. Refund execution is recorded after the external gateway or finance process; this module does not directly issue gateway transfers. Promotions, notifications and support operations still need their respective modules and admin APIs.
 
-Email OTP, refresh-token rotation/revocation and login throttling are not implemented. Email verification is recorded but not enforced, so this slice is not ready for public production launch. Admin endpoints require a `ROLE_ADMIN` account; create the initial administrator through a controlled deployment procedure, not through public registration.
+Email OTP, refresh-token rotation/revocation and login throttling are not implemented. Email verification is recorded but not enforced, so this slice is not ready for public production launch. Administrative endpoints require `ROLE_ADMIN` or the specific permission authority assigned to the account; create the initial administrator through a controlled deployment procedure, not through public registration.
+
+Complaint/dispute intake is limited to an authenticated customer or provider participating in the referenced booking. Evidence upload URLs use the configured private provider-verification S3-compatible storage settings and expire after ten minutes. Admin metadata reads and file previews are audit logged. Final decisions and handler/status changes require reasons. A refund authorization is a bounded, audited approval record tied to a successful payment; it does not initiate a gateway refund or create a refund payout. Finance must review/execute it through the refund workflow. The cases workspace is `/admin/complaints-disputes`.
+
+Review admin stores customer ratings and review text as immutable fields: moderation can change visibility but cannot edit the submitted rating or text. Hide/restore and provider response decisions require a reason and published policy reference; reports have an explicit investigation/resolve/reject lifecycle, with internal notes and moderation history. The recent-activity signal identifies customers with at least four reviews in a rolling 24-hour window and is only a prompt for human investigation. Customer review/report submission and provider response submission are not connected yet, so review data will remain empty until those user flows are implemented.
+
+Warranty policies are service-specific and only active policies effective today appear in the public service catalogue. Warranty eligibility can no longer be published by setting a service boolean; the Admin policy record is the source of the warranty duration and terms. Claims require an owned completed booking with a recorded completion event and must be filed before the policy duration expires. Each claim stores a snapshot of the policy terms and duration so later policy edits do not rewrite an existing claim. Coupon administration validates discount bounds, date windows, usage caps and active service/location scopes. Redemption counting and applying a coupon to a booking are not connected yet; `usageCount` remains unchanged until booking checkout uses the promotion workflow.
+
+Notification administration stores announcement drafts/schedules, event/channel rules, validated templates and delivery records. Email, SMS and in-app sender/feed adapters are not connected, so the capability endpoint reports each channel as not connected and no delivery is reported as successful without an actual sender record. SMS rules cannot be enabled until an SMS provider is integrated. Announcement publication currently records the requested state; recipient fan-out and delivery attempts require the notification dispatcher and channel integrations.
 
 Secrets belong in environment variables or a secret manager. Do not commit `.env` files or real credentials.
+
+Admin audit records are append-only through the application: the repository exposes save/read operations only, and entity updates/removals are rejected. New records store the authenticated actor role and request User-Agent when available, alongside actor, action, entity, before/after values, timestamp and the request remote address already supplied by admin controllers. Older rows are kept; role or User-Agent values that were not recorded at the time remain unavailable rather than inferred. The audit endpoint supports actor, role, action, entity and UTC date filters.
+
+System settings persist non-secret platform identity, locale, cancellation/verification policy, maintenance flag and legal text. Updates require a reason and create an audit record. Commission rules and notification preferences remain in their dedicated admin modules. Payment gateway secrets are not accepted or returned by this endpoint; configure them through deployment environment variables or a secret manager. The maintenance flag is stored for operations, but public-request blocking is not yet wired to the flag.
+
+## Roles and permissions
+
+Role management is available under `/api/v1/admin/access` and is restricted to `ROLE_ADMIN`. `GET /permissions` returns the permission catalogue; `GET/POST /roles`, `PUT/DELETE /roles/{id}` manage custom roles; `GET/PUT /users/{userId}/roles` reads and changes user assignments; and `GET /roles/{id}/history` returns audited changes. Create, update, delete and assignment actions require a reason and append an admin audit record. Assigned-role permissions are loaded by the bearer filter on each authenticated request, so permission changes apply without rebuilding the JWT. `ADMIN` keeps full access. Administrative controller methods enforce the matching permission on the backend; menu filtering is only a navigation aid. Existing manager-profile permissions are also translated to the corresponding access authorities for compatibility.
+
+The first application startup seeds the 10 requested service main categories and their listed subcategories only when the service-category table is empty. Later startups do not recreate or overwrite Admin catalogue changes. Admins can edit the hierarchy from `/admin/categories`; actual bookable service descriptions, pricing methods and requirements are created and maintained separately at `/admin/services`.
+
+## Support management
+
+The admin workspace exposes `/api/v1/admin/support` for paginated ticket search and filtering, ticket detail/history, assignment to active `SUPPORT_AGENT` accounts, status changes, manual escalation, category and priority configuration, response-target monitoring, and agent performance. Every admin mutation writes both an immutable ticket history entry and an admin audit record. Priority response targets are configured in minutes. Average resolution time is measured from ticket creation to resolution; no synthetic ticket or performance data is generated. The support request intake/customer-facing ticket creation flow is not connected yet, so the queue remains empty until an authorized ticket source writes support tickets.
+
+## Reports and analytics
+
+`GET /api/v1/admin/reports?fromDate=YYYY-MM-DD&toDate=YYYY-MM-DD&locationId=...&serviceId=...` returns account registrations, booking status and completion time, completed financial totals, payment failures, category and location demand, unserved service locations and provider performance. Date ranges are UTC calendar dates and limited to 366 days. Location filters include descendant locations. Monetary totals are BDT and refunds/payouts count completed records only. Metrics without matching source records return zero or an empty list; no sample data is added. The admin page exports the displayed report data as CSV; PDF export is not included.

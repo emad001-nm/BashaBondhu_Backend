@@ -15,7 +15,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin/provider-verification")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_VERIFY')")
 public class AdminProviderVerificationController {
     private final ProviderVerificationService verification;
     private final ProviderManagementService providers;

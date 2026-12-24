@@ -15,20 +15,26 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import java.util.UUID;
+import java.time.LocalDate;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import org.springframework.format.annotation.DateTimeFormat;
 
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_USER_VIEW','PERM_USER_UPDATE','PERM_CUSTOMER_VIEW','PERM_AUDIT_VIEW','PERM_REPORT_VIEW')")
 public class AdminController {
     private final AdminService admin;
 
     public AdminController(AdminService admin) { this.admin = admin; }
 
     @GetMapping("/overview")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_REPORT_VIEW')")
     public AdminOverviewView overview() { return admin.overview(); }
 
     @GetMapping("/users")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_VIEW') or (#role == T(com.bashabondhu.auth.domain.Role).CUSTOMER and hasAuthority('PERM_CUSTOMER_VIEW'))")
     public Page<AdminUserView> users(@RequestParam(required = false) String q,
                                      @RequestParam(required = false) Role role,
                                      @RequestParam(required = false) AccountStatus status,
@@ -38,9 +44,11 @@ public class AdminController {
     }
 
     @GetMapping("/users/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_VIEW')")
     public AdminUserView user(@PathVariable UUID id) { return admin.user(id); }
 
     @GetMapping("/users/{id}/history")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_AUDIT_VIEW')")
     public Page<AdminAuditView> userHistory(@PathVariable UUID id,
                                             @RequestParam(defaultValue = "0") @Min(0) int page,
                                             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
@@ -48,6 +56,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/status")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountStatusRequest request,
                                       jakarta.servlet.http.HttpServletRequest httpRequest) {
@@ -55,6 +64,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/access")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeAccess(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountAccessRequest request,
                                       jakarta.servlet.http.HttpServletRequest httpRequest) {
@@ -62,11 +72,19 @@ public class AdminController {
     }
 
     @GetMapping("/audit-logs")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_AUDIT_VIEW')")
     public Page<AdminAuditView> auditLogs(@RequestParam(required = false) UUID actorId,
+                                          @RequestParam(required = false) String actorRole,
+                                          @RequestParam(required = false) String actionType,
                                           @RequestParam(required = false) String entityType,
+                                          @RequestParam(required = false) String entityId,
+                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
+                                          @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
                                           @RequestParam(defaultValue = "0") @Min(0) int page,
                                           @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
-        return admin.auditLog(actorId, entityType,
+        Instant from = fromDate == null ? null : fromDate.atStartOfDay(ZoneOffset.UTC).toInstant();
+        Instant to = toDate == null ? null : toDate.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant();
+        return admin.auditLog(actorId, actorRole, actionType, entityType, entityId, from, to,
                 PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "occurredAt")));
     }
 }

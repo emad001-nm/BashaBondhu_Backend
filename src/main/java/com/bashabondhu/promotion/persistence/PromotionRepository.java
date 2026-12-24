@@ -1,0 +1,3 @@
+package com.bashabondhu.promotion.persistence;
+import com.bashabondhu.promotion.domain.Promotion;import java.time.LocalDate;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+public interface PromotionRepository extends JpaRepository<Promotion,UUID>,JpaSpecificationExecutor<Promotion>{boolean existsByCodeIgnoreCase(String code);boolean existsByCodeIgnoreCaseAndIdNot(String code,UUID id);long countByActiveTrueAndStartsOnLessThanEqualAndExpiresOnGreaterThanEqual(LocalDate start,LocalDate end);}

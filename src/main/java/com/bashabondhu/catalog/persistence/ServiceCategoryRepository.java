@@ -4,8 +4,10 @@ import com.bashabondhu.catalog.domain.ServiceCategory;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 public interface ServiceCategoryRepository extends JpaRepository<ServiceCategory, UUID> {
+    Optional<ServiceCategory> findBySlugIgnoreCase(String slug);
     List<ServiceCategory> findAllByOrderByParentIdAscDisplayOrderAscNameAsc();
     List<ServiceCategory> findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
     List<ServiceCategory> findByParentIdAndActiveTrueOrderByDisplayOrderAscNameAsc(UUID parentId);

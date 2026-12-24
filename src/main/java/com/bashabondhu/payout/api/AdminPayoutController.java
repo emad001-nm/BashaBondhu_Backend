@@ -1,0 +1,14 @@
+package com.bashabondhu.payout.api;
+
+import com.bashabondhu.payout.application.PayoutAdminService;import com.bashabondhu.payout.api.PayoutAdminDtos.*;import com.bashabondhu.payout.domain.PayoutStatus;import jakarta.validation.Valid;import jakarta.validation.constraints.*;import java.util.List;import java.util.UUID;import org.springframework.data.domain.Page;import org.springframework.data.domain.PageRequest;import org.springframework.data.domain.Sort;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.validation.annotation.Validated;import org.springframework.web.bind.annotation.*;
+@Validated @RestController @RequestMapping("/api/v1/admin/payouts") @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_PAYOUT_VIEW','PERM_PAYOUT_APPROVE')")
+public class AdminPayoutController{
+ private final PayoutAdminService payouts;public AdminPayoutController(PayoutAdminService payouts){this.payouts=payouts;}
+ @GetMapping("/summary") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_VIEW')") public Summary summary(){return payouts.summary();}
+ @GetMapping @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_VIEW')") public Page<View> list(@RequestParam(required=false)String query,@RequestParam(required=false)PayoutStatus status,@RequestParam(defaultValue="0")@Min(0)int page,@RequestParam(defaultValue="20")@Min(1)@Max(100)int size){return payouts.list(query,status,PageRequest.of(page,size,Sort.by(Sort.Order.desc("createdAt"))));}
+ @GetMapping("/{id}") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_VIEW')") public View detail(@PathVariable UUID id){return payouts.detail(id);}
+ @GetMapping("/providers/{providerId}/balance") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_VIEW')") public Balance balance(@PathVariable UUID providerId,@RequestParam(defaultValue="BDT")@Pattern(regexp="[A-Za-z]{3}")String currency){return payouts.balance(providerId,currency);}
+ @GetMapping("/{id}/history") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_VIEW')") public List<History> history(@PathVariable UUID id){return payouts.history(id);}
+ @PatchMapping("/{id}/decision") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_APPROVE')") public View decide(@AuthenticationPrincipal UUID actor,@PathVariable UUID id,@Valid @RequestBody Decision request,jakarta.servlet.http.HttpServletRequest http){return payouts.decide(actor,id,request,http.getRemoteAddr());}
+ @PatchMapping("/{id}/payout-information") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYOUT_APPROVE')") public View verifyInformation(@AuthenticationPrincipal UUID actor,@PathVariable UUID id,@Valid @RequestBody VerifyInformation request,jakarta.servlet.http.HttpServletRequest http){return payouts.verifyInformation(actor,id,request,http.getRemoteAddr());}
+}

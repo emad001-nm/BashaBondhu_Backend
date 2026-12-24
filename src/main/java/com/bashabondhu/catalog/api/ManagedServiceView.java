@@ -9,4 +9,5 @@ import java.util.UUID;
 public record ManagedServiceView(UUID id, String categorySlug, String name, String slug, String description,
         PricingMethod pricingMethod, BigDecimal startingPrice, Integer estimatedMinutes,
         List<String> includedTasks, List<String> excludedTasks, List<String> requirements,
-        boolean warrantyEligible, boolean active, Instant createdAt, Instant updatedAt) {}
+        boolean warrantyEligible, Integer warrantyDurationDays, String warrantyTerms,
+        boolean active, Instant createdAt, Instant updatedAt) {}

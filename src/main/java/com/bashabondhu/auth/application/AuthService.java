@@ -6,6 +6,9 @@ import com.bashabondhu.auth.api.RegisterRequest;
 import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.domain.UserAccount;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
+import com.bashabondhu.access.persistence.UserAccessRoleRepository;
+import com.bashabondhu.access.domain.AccessPermission;
+import com.bashabondhu.admin.persistence.ManagerProfileRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.security.JwtProperties;
@@ -17,6 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -25,13 +29,18 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
     private final JwtProperties jwtProperties;
+    private final UserAccessRoleRepository accessRoles;
+    private final ManagerProfileRepository managerProfiles;
 
     public AuthService(UserAccountRepository users, PasswordEncoder passwordEncoder,
-                       TokenService tokenService, JwtProperties jwtProperties) {
+                       TokenService tokenService, JwtProperties jwtProperties,
+                       UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.jwtProperties = jwtProperties;
+        this.accessRoles = accessRoles;
+        this.managerProfiles = managerProfiles;
     }
 
     @Transactional
@@ -66,7 +75,19 @@ public class AuthService {
     }
 
     private AuthResponse.AccountView accountView(UserAccount user) {
-        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getRole(), user.isEmailVerified());
+        var permissions = new java.util.LinkedHashSet<String>();
+        accessRoles.findPermissionsByUserId(user.getId()).forEach(permission -> permissions.add(permission.name()));
+        if (user.getRole() == Role.ADMIN) for (AccessPermission permission : AccessPermission.values()) permissions.add(permission.name());
+        managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> permissions.add(switch (permission) {
+            case BOOKINGS_VIEW -> "BOOKING_VIEW";
+            case BOOKINGS_MANAGE -> "BOOKING_MANAGE";
+            case QUOTATIONS_REVIEW -> "QUOTATION_VIEW";
+            case CUSTOMERS_VIEW -> "CUSTOMER_VIEW";
+            case PROVIDERS_VIEW -> "PROVIDER_VIEW";
+            case COMPLAINTS_MANAGE -> "DISPUTE_MANAGE";
+            case REPORTS_VIEW -> "REPORT_VIEW";
+        })));
+        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getRole(), user.isEmailVerified(), Set.copyOf(permissions));
     }
 
     private String normalizeEmail(String email) { return email.trim().toLowerCase(Locale.ROOT); }

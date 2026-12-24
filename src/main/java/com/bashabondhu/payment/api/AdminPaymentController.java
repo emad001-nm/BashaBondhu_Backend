@@ -1,0 +1,13 @@
+package com.bashabondhu.payment.api;
+
+import com.bashabondhu.payment.application.PaymentAdminService;import com.bashabondhu.payment.api.PaymentAdminDtos.*;import com.bashabondhu.payment.domain.PaymentStatus;import jakarta.validation.Valid;import jakarta.validation.constraints.*;import java.util.List;import java.util.UUID;import org.springframework.data.domain.Page;import org.springframework.data.domain.PageRequest;import org.springframework.data.domain.Sort;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.validation.annotation.Validated;import org.springframework.web.bind.annotation.*;
+@Validated @RestController @RequestMapping("/api/v1/admin/payments") @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_PAYMENT_VIEW','PERM_PAYMENT_RECONCILE')")
+public class AdminPaymentController{
+ private final PaymentAdminService payments;public AdminPaymentController(PaymentAdminService payments){this.payments=payments;}
+ @GetMapping("/summary") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public Summary summary(){return payments.summary();}
+ @GetMapping @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public Page<View> list(@RequestParam(required=false)String query,@RequestParam(required=false)PaymentStatus status,@RequestParam(defaultValue="false")boolean failedOnly,@RequestParam(defaultValue="false")boolean awaitingReconciliation,@RequestParam(defaultValue="0")@Min(0)int page,@RequestParam(defaultValue="20")@Min(1)@Max(100)int size){return payments.list(query,status,failedOnly,awaitingReconciliation,PageRequest.of(page,size,Sort.by(Sort.Order.desc("createdAt"))));}
+ @GetMapping("/{id}") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public View detail(@PathVariable UUID id){return payments.detail(id);}
+ @GetMapping("/{id}/callbacks") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public List<Callback> callbacks(@PathVariable UUID id){return payments.callbackHistory(id);}
+ @GetMapping("/{id}/reconciliations") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public List<Reconciliation> reconciliations(@PathVariable UUID id){return payments.reconciliationHistory(id);}
+ @PostMapping("/{id}/reconciliations") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_RECONCILE')") public Reconciliation reconcile(@AuthenticationPrincipal UUID actor,@PathVariable UUID id,@Valid @RequestBody ReconcileRequest request,jakarta.servlet.http.HttpServletRequest http){return payments.reconcile(actor,id,request,http.getRemoteAddr());}
+}

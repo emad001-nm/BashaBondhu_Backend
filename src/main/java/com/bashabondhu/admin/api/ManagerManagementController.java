@@ -17,7 +17,7 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/managers")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
 public class ManagerManagementController {
     private final ManagerManagementService managers;
 

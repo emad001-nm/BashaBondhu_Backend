@@ -20,6 +20,7 @@ import com.bashabondhu.servicearea.api.ServiceAreaOptionsView;
 import com.bashabondhu.servicearea.api.ServiceAreaView;
 import com.bashabondhu.servicearea.domain.ProviderAreaAvailability;
 import com.bashabondhu.servicearea.domain.ServiceAreaCoverage;
+import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ProviderAreaAvailabilityRepository;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import jakarta.persistence.criteria.Predicate;
@@ -87,7 +88,8 @@ public class ServiceAreaManagementService {
         for (LocationNode location : activeLocations) {
             ServiceAreaCoverage explicit = coverageByLocation.get(location.getId());
             ServiceAreaCoverage resolved = resolveCoverage(location, locationById, coverageByLocation);
-            boolean covered = resolved != null && resolved.isActive();
+            ServiceCoverageStatus resolvedStatus = resolved == null ? ServiceCoverageStatus.NOT_AVAILABLE : resolved.getStatus();
+            boolean covered = resolvedStatus == ServiceCoverageStatus.ACTIVE;
             if (covered) coveredCount++;
             boolean leaf = !parentLocationIds.contains(location.getId());
             if (leaf && !covered) unservedLeaves++;
@@ -104,7 +106,8 @@ public class ServiceAreaManagementService {
             UserAccount operator = assignedStaff.get(operatorId);
             result.add(new ServiceAreaView(location.getId(), location.getParentId(), location.getName(), location.getCode(),
                     location.getLevel(), location.isActive(), explicit != null, explicit == null ? null : explicit.isActive(),
-                    covered, source == null ? null : source.getId(), source == null ? null : source.getName(),
+                    explicit == null ? null : explicit.getStatus(), resolvedStatus, covered,
+                    source == null ? null : source.getId(), source == null ? null : source.getName(),
                     manager == null ? null : manager.getId(), manager == null ? null : manager.getFullName(),
                     operatorId, operator == null ? null : operator.getFullName(), assignedCount, availableCount));
         }
@@ -121,12 +124,15 @@ public class ServiceAreaManagementService {
         LocationNode location = requireActiveLocation(locationId);
         validateStaff(request.managerId(), Role.SERVICE_MANAGER);
         validateStaff(request.regionalOperatorId(), Role.REGIONAL_OPERATOR);
+        ServiceCoverageStatus status = request.status() == null
+                ? request.active() ? ServiceCoverageStatus.ACTIVE : ServiceCoverageStatus.NOT_AVAILABLE
+                : request.status();
         ServiceAreaCoverage coverage = coverages.findByLocationId(locationId).orElse(null);
         String before = coverage == null ? "No explicit coverage rule" : describe(coverage);
-        if (coverage == null) coverage = new ServiceAreaCoverage(locationId, request.active(), request.managerId(), request.regionalOperatorId());
-        else coverage.update(request.active(), request.managerId(), request.regionalOperatorId());
+        if (coverage == null) coverage = new ServiceAreaCoverage(locationId, status == ServiceCoverageStatus.ACTIVE, request.managerId(), request.regionalOperatorId());
+        coverage.update(status, request.managerId(), request.regionalOperatorId());
         coverage = coverages.save(coverage);
-        String action = request.active() ? "SERVICE_AREA_COVERAGE_ACTIVATED" : "SERVICE_AREA_COVERAGE_DEACTIVATED";
+        String action = "SERVICE_AREA_COVERAGE_" + status.name();
         audits.save(new AdminAuditRecord(actorId, action, "SERVICE_AREA", locationId.toString(), before,
                 describe(coverage) + "; reason=" + request.reason().trim(), remoteAddress));
         return list().locations().stream().filter(area -> area.locationId().equals(location.getId())).findFirst()
@@ -214,13 +220,13 @@ public class ServiceAreaManagementService {
         LocationNode cursor = locations.findById(locationId).orElse(null);
         while (cursor != null) {
             ServiceAreaCoverage coverage = coverages.findByLocationId(cursor.getId()).orElse(null);
-            if (coverage != null) return coverage.isActive();
+            if (coverage != null) return coverage.getStatus() == ServiceCoverageStatus.ACTIVE;
             cursor = cursor.getParentId() == null ? null : locations.findById(cursor.getParentId()).orElse(null);
         }
         return false;
     }
     private String describe(ServiceAreaCoverage coverage) {
-        return "active=" + coverage.isActive() + "; manager=" + coverage.getManagerId()
+        return "status=" + coverage.getStatus() + "; manager=" + coverage.getManagerId()
                 + "; regionalOperator=" + coverage.getRegionalOperatorId();
     }
 }

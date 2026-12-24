@@ -23,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/service-areas")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_AREA_MANAGE')")
 public class ServiceAreaManagementController {
     private final ServiceAreaManagementService serviceAreas;
 

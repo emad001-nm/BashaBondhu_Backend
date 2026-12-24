@@ -1,0 +1,11 @@
+package com.bashabondhu.commission.api;
+
+import com.bashabondhu.commission.application.CommissionAdminService;import com.bashabondhu.commission.api.CommissionAdminDtos.*;import jakarta.validation.Valid;import jakarta.validation.constraints.*;import java.time.LocalDate;import java.util.List;import java.util.UUID;import org.springframework.data.domain.Page;import org.springframework.data.domain.PageRequest;import org.springframework.data.domain.Sort;import org.springframework.format.annotation.DateTimeFormat;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.validation.annotation.Validated;import org.springframework.web.bind.annotation.*;
+@Validated @RestController @RequestMapping("/api/v1/admin/commissions") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_COMMISSION_MANAGE')")
+public class AdminCommissionController{
+ private final CommissionAdminService commissions;public AdminCommissionController(CommissionAdminService commissions){this.commissions=commissions;}
+ @GetMapping("/rules")public List<Rule> history(){return commissions.history();}
+ @PostMapping("/rules")public Rule createRule(@AuthenticationPrincipal UUID actor,@Valid @RequestBody RuleCreate request,jakarta.servlet.http.HttpServletRequest http){return commissions.addRule(actor,request,http.getRemoteAddr());}
+ @GetMapping("/report")public Summary report(@RequestParam(required=false)@DateTimeFormat(iso=DateTimeFormat.ISO.DATE)LocalDate from,@RequestParam(required=false)@DateTimeFormat(iso=DateTimeFormat.ISO.DATE)LocalDate to,@RequestParam(defaultValue="BDT")@Pattern(regexp="[A-Za-z]{3}")String currency){return commissions.report(from,to,currency);}
+ @GetMapping("/ledger")public Page<Ledger> ledger(@RequestParam(required=false)@DateTimeFormat(iso=DateTimeFormat.ISO.DATE)LocalDate from,@RequestParam(required=false)@DateTimeFormat(iso=DateTimeFormat.ISO.DATE)LocalDate to,@RequestParam(defaultValue="BDT")@Pattern(regexp="[A-Za-z]{3}")String currency,@RequestParam(defaultValue="0")@Min(0)int page,@RequestParam(defaultValue="20")@Min(1)@Max(100)int size){return commissions.ledger(from,to,currency,PageRequest.of(page,size,Sort.by(Sort.Order.desc("recordedAt"))));}
+}

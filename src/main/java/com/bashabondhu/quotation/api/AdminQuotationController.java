@@ -1,0 +1,14 @@
+package com.bashabondhu.quotation.api;
+
+import com.bashabondhu.quotation.application.QuotationAdminService;import com.bashabondhu.quotation.api.QuotationAdminDtos.*;import com.bashabondhu.quotation.domain.QuotationStatus;import jakarta.validation.Valid;import jakarta.validation.constraints.*;import java.util.List;import java.util.UUID;import org.springframework.data.domain.Page;import org.springframework.data.domain.PageRequest;import org.springframework.data.domain.Sort;import org.springframework.security.access.prepost.PreAuthorize;import org.springframework.security.core.annotation.AuthenticationPrincipal;import org.springframework.validation.annotation.Validated;import org.springframework.web.bind.annotation.*;
+
+@Validated @RestController @RequestMapping("/api/v1/admin/quotations") @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_QUOTATION_VIEW','PERM_QUOTATION_MANAGE')")
+public class AdminQuotationController{
+ private final QuotationAdminService quotations;public AdminQuotationController(QuotationAdminService service){quotations=service;}
+ @GetMapping("/summary") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_VIEW')") public Summary summary(){return quotations.summary();}
+ @GetMapping @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_VIEW')") public Page<View> list(@RequestParam(required=false) String query,@RequestParam(required=false) QuotationStatus status,@RequestParam(defaultValue="false") boolean expiredOnly,@RequestParam(defaultValue="false") boolean complaintsOnly,@RequestParam(defaultValue="false") boolean suspiciousOnly,@RequestParam(defaultValue="0") @Min(0) int page,@RequestParam(defaultValue="20") @Min(1) @Max(100) int size){return quotations.list(query,status,expiredOnly,complaintsOnly,suspiciousOnly,PageRequest.of(page,size,Sort.by(Sort.Order.desc("createdAt"))));}
+ @GetMapping("/policy") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_VIEW')") public Policy policy(){return quotations.policyView();}
+ @PutMapping("/policy") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_MANAGE')") public Policy updatePolicy(@AuthenticationPrincipal UUID actor,@Valid @RequestBody PolicyUpdate request,jakarta.servlet.http.HttpServletRequest http){return quotations.updatePolicy(actor,request,http.getRemoteAddr());}
+ @GetMapping("/{id}/history") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_VIEW')") public List<History> history(@PathVariable UUID id){return quotations.history(id);}
+ @PatchMapping("/{id}/status") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_QUOTATION_MANAGE')") public View updateStatus(@AuthenticationPrincipal UUID actor,@PathVariable UUID id,@Valid @RequestBody StatusUpdate request,jakarta.servlet.http.HttpServletRequest http){return quotations.updateStatus(actor,id,request,http.getRemoteAddr());}
+}

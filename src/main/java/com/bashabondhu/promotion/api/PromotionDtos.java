@@ -1,0 +1,9 @@
+package com.bashabondhu.promotion.api;
+import com.bashabondhu.promotion.domain.DiscountType;import jakarta.validation.constraints.*;import java.math.BigDecimal;import java.time.*;import java.util.*;
+public final class PromotionDtos{private PromotionDtos(){}
+ public record Summary(long total,long active,long scheduled,long expired,long exhausted,long totalUsage){}
+ public record Option(UUID id,String name,String code){}
+ public record View(UUID id,String code,String name,String description,DiscountType discountType,BigDecimal discountAmount,BigDecimal minimumBookingValue,BigDecimal maximumDiscount,Integer usageLimit,int usageCount,LocalDate startsOn,LocalDate expiresOn,Set<UUID> eligibleServiceIds,Set<UUID> eligibleLocationIds,boolean active,String lifecycle,Instant createdAt,Instant updatedAt){}
+ public record Request(@NotBlank @Size(min=3,max=40) @Pattern(regexp="[A-Za-z0-9_-]+")String code,@NotBlank @Size(max=120)String name,@Size(max=1000)String description,@NotNull DiscountType discountType,@NotNull @DecimalMin("0.01")@Digits(integer=10,fraction=2)BigDecimal discountAmount,@NotNull @DecimalMin("0.00")@Digits(integer=10,fraction=2)BigDecimal minimumBookingValue,@DecimalMin("0.01")@Digits(integer=10,fraction=2)BigDecimal maximumDiscount,@Min(1)Integer usageLimit,@NotNull LocalDate startsOn,@NotNull LocalDate expiresOn,Set<UUID> eligibleServiceIds,Set<UUID> eligibleLocationIds,boolean active){@AssertTrue(message="Fixed amount coupons cannot set a maximum discount; percentage discounts must be at most 100%.")public boolean isDiscountConfigurationValid(){if(discountType==null||discountAmount==null)return true;return discountType==DiscountType.FIXED_AMOUNT?maximumDiscount==null:discountAmount.compareTo(BigDecimal.valueOf(100))<=0;}}
+ public record ActiveChange(boolean active,@NotBlank @Size(max=500)String reason){}
+}

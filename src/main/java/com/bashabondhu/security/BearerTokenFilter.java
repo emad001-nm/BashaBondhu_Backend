@@ -2,6 +2,9 @@ package com.bashabondhu.security;
 
 import com.bashabondhu.auth.domain.UserAccount;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
+import com.bashabondhu.access.domain.AccessPermission;
+import com.bashabondhu.access.persistence.UserAccessRoleRepository;
+import com.bashabondhu.admin.persistence.ManagerProfileRepository;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -21,10 +24,15 @@ import java.util.UUID;
 public class BearerTokenFilter extends OncePerRequestFilter {
     private final TokenService tokenService;
     private final UserAccountRepository users;
+    private final UserAccessRoleRepository accessRoles;
+    private final ManagerProfileRepository managerProfiles;
 
-    public BearerTokenFilter(TokenService tokenService, UserAccountRepository users) {
+    public BearerTokenFilter(TokenService tokenService, UserAccountRepository users,
+                             UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles) {
         this.tokenService = tokenService;
         this.users = users;
+        this.accessRoles = accessRoles;
+        this.managerProfiles = managerProfiles;
     }
 
     @Override
@@ -36,8 +44,25 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                 UUID userId = UUID.fromString(tokenService.subject(header.substring(7)));
                 UserAccount user = users.findById(userId).orElse(null);
                 if (user != null && user.isActive()) {
-                    var authentication = new UsernamePasswordAuthenticationToken(user.getId(), null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
+                    var authorities = new java.util.LinkedHashSet<SimpleGrantedAuthority>();
+                    authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
+                    if (user.getRole().name().equals("ADMIN")) {
+                        for (AccessPermission permission : AccessPermission.values()) authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name()));
+                    }
+                    accessRoles.findPermissionsByUserId(user.getId()).forEach(permission -> authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name())));
+                    managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> {
+                        String mapped = switch (permission) {
+                            case BOOKINGS_VIEW -> "BOOKING_VIEW";
+                            case BOOKINGS_MANAGE -> "BOOKING_MANAGE";
+                            case QUOTATIONS_REVIEW -> "QUOTATION_VIEW";
+                            case CUSTOMERS_VIEW -> "CUSTOMER_VIEW";
+                            case PROVIDERS_VIEW -> "PROVIDER_VIEW";
+                            case COMPLAINTS_MANAGE -> "DISPUTE_MANAGE";
+                            case REPORTS_VIEW -> "REPORT_VIEW";
+                        };
+                        authorities.add(new SimpleGrantedAuthority("PERM_" + mapped));
+                    }));
+                    var authentication = new UsernamePasswordAuthenticationToken(user.getId(), null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
             } catch (JwtException | IllegalArgumentException ignored) {

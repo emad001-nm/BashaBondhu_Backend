@@ -17,12 +17,13 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/services")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_SERVICE_VIEW','PERM_SERVICE_CREATE','PERM_SERVICE_UPDATE')")
 public class AdminServiceController {
     private final ServiceManagementService services;
     public AdminServiceController(ServiceManagementService services) { this.services = services; }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_VIEW')")
     public Page<ManagedServiceView> list(@RequestParam(required = false) String q,
                                  @RequestParam(required = false) String category,
                                  @RequestParam(required = false) Boolean active,
@@ -32,12 +33,14 @@ public class AdminServiceController {
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_CREATE')")
     public ManagedServiceView create(@AuthenticationPrincipal UUID actorId, @Valid @RequestBody ServiceOfferingRequest request,
                               jakarta.servlet.http.HttpServletRequest http) {
         return services.create(actorId, request, http.getRemoteAddr());
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ManagedServiceView update(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                               @Valid @RequestBody ServiceOfferingRequest request,
                               jakarta.servlet.http.HttpServletRequest http) {
@@ -45,6 +48,7 @@ public class AdminServiceController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ManagedServiceView status(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                               @Valid @RequestBody ServiceStatusRequest request,
                               jakarta.servlet.http.HttpServletRequest http) {

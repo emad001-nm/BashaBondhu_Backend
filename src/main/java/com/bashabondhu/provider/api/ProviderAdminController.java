@@ -18,13 +18,14 @@ import java.util.UUID;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/providers")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_PROVIDER_VIEW','PERM_PROVIDER_MANAGE','PERM_AUDIT_VIEW')")
 public class ProviderAdminController {
     private final ProviderManagementService providers;
 
     public ProviderAdminController(ProviderManagementService providers) { this.providers = providers; }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_VIEW')")
     public Page<ProviderAccountView> list(@RequestParam(required = false) String q,
                                     @RequestParam(required = false) AccountStatus status,
                                     @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -33,9 +34,11 @@ public class ProviderAdminController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_VIEW')")
     public ProviderAccountView profile(@PathVariable UUID id) { return providers.profile(id); }
 
     @GetMapping("/{id}/history")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_AUDIT_VIEW')")
     public Page<ProviderAuditView> history(@PathVariable UUID id,
                                         @RequestParam(defaultValue = "0") @Min(0) int page,
                                         @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
@@ -43,6 +46,7 @@ public class ProviderAdminController {
     }
 
     @PatchMapping("/{id}/status")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_MANAGE')")
     public ProviderAccountView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeProviderStatusRequest request,
                                       jakarta.servlet.http.HttpServletRequest httpRequest) {

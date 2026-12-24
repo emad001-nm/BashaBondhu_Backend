@@ -22,13 +22,14 @@ import org.springframework.web.bind.annotation.RestController;
 @Validated
 @RestController
 @RequestMapping("/api/v1/admin/pricing")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_PRICE_UPDATE','PERM_SERVICE_VIEW')")
 public class AdminPricingController {
     private final PricingManagementService pricing;
 
     public AdminPricingController(PricingManagementService pricing) { this.pricing = pricing; }
 
     @GetMapping
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_VIEW')")
     public Page<PricingServiceView> overview(@RequestParam(required = false) String q,
             @RequestParam(required = false) Boolean active,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -37,6 +38,7 @@ public class AdminPricingController {
     }
 
     @GetMapping("/{serviceId}/history")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PRICE_UPDATE')")
     public Page<PricingVersionView> history(@PathVariable UUID serviceId,
             @RequestParam(defaultValue = "0") @Min(0) int page,
             @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
@@ -44,6 +46,7 @@ public class AdminPricingController {
     }
 
     @PostMapping("/{serviceId}/versions")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PRICE_UPDATE')")
     public PricingVersionView createVersion(@AuthenticationPrincipal UUID actorId, @PathVariable UUID serviceId,
             @Valid @RequestBody ServicePricingRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return pricing.createVersion(actorId, serviceId, request, httpRequest.getRemoteAddr());

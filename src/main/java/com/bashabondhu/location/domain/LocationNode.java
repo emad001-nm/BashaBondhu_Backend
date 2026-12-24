@@ -21,6 +21,9 @@ public class LocationNode {
     private LocationLevel level;
     @Column(nullable = false)
     private boolean active = true;
+    /** Legacy column retained for existing databases; serviceability is now controlled by service-area coverage rules. */
+    @Column(name = "service_available", nullable = false)
+    private boolean serviceAvailable = false;
     @Column(name = "regional_operator_id")
     private UUID regionalOperatorId;
     @Column(name = "created_at", nullable = false, updatable = false)

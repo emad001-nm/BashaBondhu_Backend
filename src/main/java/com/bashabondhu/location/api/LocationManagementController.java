@@ -13,7 +13,7 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/v1/admin/locations")
-@PreAuthorize("hasRole('ADMIN')")
+@PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_LOCATION_MANAGE')")
 public class LocationManagementController {
     private final LocationManagementService locations;
     public LocationManagementController(LocationManagementService locations) { this.locations = locations; }

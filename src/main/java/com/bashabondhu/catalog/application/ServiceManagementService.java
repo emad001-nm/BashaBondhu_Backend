@@ -10,6 +10,7 @@ import com.bashabondhu.catalog.domain.ServiceOffering;
 import com.bashabondhu.catalog.persistence.ServiceOfferingRepository;
 import com.bashabondhu.catalog.persistence.ServiceCategoryRepository;
 import com.bashabondhu.catalog.persistence.ServicePricingVersionRepository;
+import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import jakarta.persistence.criteria.Predicate;
@@ -30,13 +31,16 @@ public class ServiceManagementService {
     private final AdminAuditRepository audits;
     private final ServiceCategoryRepository categories;
     private final ServicePricingVersionRepository pricingVersions;
+    private final WarrantyPolicyRepository warrantyPolicies;
 
     public ServiceManagementService(ServiceOfferingRepository services, AdminAuditRepository audits,
-                                    ServiceCategoryRepository categories, ServicePricingVersionRepository pricingVersions) {
+                                    ServiceCategoryRepository categories, ServicePricingVersionRepository pricingVersions,
+                                    WarrantyPolicyRepository warrantyPolicies) {
         this.services = services;
         this.audits = audits;
         this.categories = categories;
         this.pricingVersions = pricingVersions;
+        this.warrantyPolicies = warrantyPolicies;
     }
 
     @Transactional(readOnly = true)
@@ -64,7 +68,7 @@ public class ServiceManagementService {
         ServiceOffering service = services.save(new ServiceOffering(request.categorySlug(), request.name(),
                 request.slug(), request.description(), request.pricingMethod(), request.startingPrice(),
                 request.estimatedMinutes(), request.includedTasks(), request.excludedTasks(), request.requirements(),
-                request.warrantyEligible(), false));
+                false, false));
         audits.save(new AdminAuditRecord(actorId, "SERVICE_CREATED", "SERVICE", service.getId().toString(), null,
                 describe(service), remoteAddress));
         return managedView(service);
@@ -80,7 +84,7 @@ public class ServiceManagementService {
         String previous = describe(service);
         service.updateDetails(request.categorySlug(), request.name(), request.slug(), request.description(),
                 request.pricingMethod(), service.getStartingPrice(), request.estimatedMinutes(), request.includedTasks(),
-                request.excludedTasks(), request.requirements(), request.warrantyEligible());
+                request.excludedTasks(), request.requirements(), service.isWarrantyEligible());
         audits.save(new AdminAuditRecord(actorId, "SERVICE_UPDATED", "SERVICE", id.toString(), previous,
                 describe(service), remoteAddress));
         return managedView(service);
@@ -117,9 +121,11 @@ public class ServiceManagementService {
                 service.isWarrantyEligible()+"; active="+service.isActive();
     }
     private ServiceView view(ServiceOffering service) {
+        var warranty = warrantyPolicies.findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(service.getId(), LocalDate.now()).orElse(null);
         return new ServiceView(service.getId(), service.getCategorySlug(), service.getName(), service.getSlug(),
                 service.getDescription(), service.getPricingMethod(), service.getStartingPrice(), service.getEstimatedMinutes(),
-                service.getIncludedTasks(), service.getExcludedTasks(), service.getRequirements(), service.isWarrantyEligible());
+                service.getIncludedTasks(), service.getExcludedTasks(), service.getRequirements(), warranty!=null,
+                warranty==null?null:warranty.getDurationDays(),warranty==null?null:warranty.getTerms());
     }
     private ManagedServiceView managedView(ServiceOffering service) {
         BigDecimal effectivePrice = pricingVersions
@@ -129,9 +135,11 @@ public class ServiceManagementService {
         if (service.getPricingMethod() == com.bashabondhu.catalog.domain.PricingMethod.QUOTATION_REQUIRED
                 || service.getPricingMethod() == com.bashabondhu.catalog.domain.PricingMethod.INSPECTION_REQUIRED)
             effectivePrice = null;
+        var warranty = warrantyPolicies.findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(service.getId(), LocalDate.now()).orElse(null);
         return new ManagedServiceView(service.getId(), service.getCategorySlug(), service.getName(), service.getSlug(),
                 service.getDescription(), service.getPricingMethod(), effectivePrice, service.getEstimatedMinutes(),
-                service.getIncludedTasks(), service.getExcludedTasks(), service.getRequirements(), service.isWarrantyEligible(),
+                service.getIncludedTasks(), service.getExcludedTasks(), service.getRequirements(),warranty!=null,
+                warranty==null?null:warranty.getDurationDays(),warranty==null?null:warranty.getTerms(),
                 service.isActive(), service.getCreatedAt(), service.getUpdatedAt());
     }
 }

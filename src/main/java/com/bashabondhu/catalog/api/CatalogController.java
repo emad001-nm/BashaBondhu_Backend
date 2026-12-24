@@ -20,11 +20,12 @@ public class CatalogController {
 
     @GetMapping
     public Page<ServiceView> browse(@RequestParam(required = false) String category,
+                                    @RequestParam(required = false) UUID locationId,
                                     @RequestParam(defaultValue = "0") @Min(0) int page,
                                     @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size) {
-        return catalog.browse(category, PageRequest.of(page, size, Sort.by("name").ascending()));
+        return catalog.browse(category, locationId, PageRequest.of(page, size, Sort.by("name").ascending()));
     }
 
     @GetMapping("/{id}")
-    public ServiceView get(@PathVariable UUID id) { return catalog.get(id); }
+    public ServiceView get(@PathVariable UUID id, @RequestParam(required = false) UUID locationId) { return catalog.get(id, locationId); }
 }
