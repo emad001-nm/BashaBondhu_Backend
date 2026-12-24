@@ -5,6 +5,8 @@ import com.bashabondhu.admin.persistence.AdminAuditRepository;
 import com.bashabondhu.provider.api.ChangeProviderStatusRequest;
 import com.bashabondhu.provider.api.ProviderAccountView;
 import com.bashabondhu.provider.api.ProviderAuditView;
+import com.bashabondhu.provider.api.ProviderVerificationDecision;
+import com.bashabondhu.provider.api.ProviderVerificationDecisionRequest;
 import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.domain.UserAccount;
@@ -81,6 +83,38 @@ public class ProviderManagementService {
             audits.save(new AdminAuditRecord(actorId, "PROVIDER_STATUS_CHANGED", "USER", id.toString(),
                     previous.name(), request.status().name() + ": " + request.reason().trim(), remoteAddress));
         }
+        return view(provider);
+    }
+
+    @Transactional
+    public ProviderAccountView decideVerification(UUID actorId, UUID id,
+                                                   ProviderVerificationDecisionRequest request,
+                                                   String remoteAddress) {
+        UserAccount provider = requireProvider(id);
+        if (provider.getStatus() == AccountStatus.DELETED) {
+            throw new ConflictException("Deleted providers cannot be reviewed from this screen.");
+        }
+        AccountStatus next = switch (request.decision()) {
+            case APPROVE -> AccountStatus.ACTIVE;
+            case REJECT -> AccountStatus.INACTIVE;
+            case SUSPEND -> AccountStatus.SUSPENDED;
+        };
+        if (request.decision() != ProviderVerificationDecision.SUSPEND
+                && provider.getStatus() != AccountStatus.PENDING_VERIFICATION) {
+            throw new ConflictException("Only pending provider applications can be approved or rejected.");
+        }
+        if (provider.getStatus() == next) throw new ConflictException("This provider already has that status.");
+
+        AccountStatus previous = provider.getStatus();
+        provider.setStatus(next);
+        users.save(provider);
+        String action = switch (request.decision()) {
+            case APPROVE -> "PROVIDER_VERIFICATION_APPROVED";
+            case REJECT -> "PROVIDER_VERIFICATION_REJECTED";
+            case SUSPEND -> "PROVIDER_VERIFICATION_SUSPENDED";
+        };
+        audits.save(new AdminAuditRecord(actorId, action, "USER", id.toString(), previous.name(),
+                next.name() + ": " + request.reason().trim(), remoteAddress));
         return view(provider);
     }
 

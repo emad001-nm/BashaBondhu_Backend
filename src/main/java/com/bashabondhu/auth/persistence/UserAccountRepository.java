@@ -21,6 +21,7 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>,
     long countByRole(Role role);
     long countByRoleAndStatus(Role role, AccountStatus status);
     long countByStatus(AccountStatus status);
+    List<UserAccount> findByRoleAndStatusOrderByFullNameAsc(Role role, AccountStatus status);
 
     @Query(value = "SELECT DATE_FORMAT(created_at, '%Y-%m') AS label, COUNT(*) AS value " +
             "FROM users WHERE created_at >= :fromDate GROUP BY DATE_FORMAT(created_at, '%Y-%m') ORDER BY label",

@@ -1,6 +1,7 @@
 package com.bashabondhu.provider.api;
 
 import com.bashabondhu.provider.application.ProviderVerificationService;
+import com.bashabondhu.provider.application.ProviderManagementService;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -17,7 +18,18 @@ import java.util.UUID;
 @PreAuthorize("hasRole('ADMIN')")
 public class AdminProviderVerificationController {
     private final ProviderVerificationService verification;
-    public AdminProviderVerificationController(ProviderVerificationService verification) { this.verification = verification; }
+    private final ProviderManagementService providers;
+    public AdminProviderVerificationController(ProviderVerificationService verification, ProviderManagementService providers) {
+        this.verification = verification;
+        this.providers = providers;
+    }
+
+    @PatchMapping("/{providerId}/decision")
+    public ProviderAccountView decide(@AuthenticationPrincipal UUID actorId, @PathVariable UUID providerId,
+            @Valid @RequestBody ProviderVerificationDecisionRequest request,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return providers.decideVerification(actorId, providerId, request, httpRequest.getRemoteAddr());
+    }
 
     @GetMapping("/{providerId}/documents")
     public java.util.List<VerificationDocumentView> documents(@AuthenticationPrincipal UUID actorId, @PathVariable UUID providerId,

@@ -8,6 +8,7 @@ import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.domain.UserAccount;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
 import com.bashabondhu.catalog.persistence.ServiceOfferingRepository;
+import com.bashabondhu.catalog.persistence.ServiceCategoryRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.data.domain.Page;
@@ -32,11 +33,14 @@ public class AdminService {
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
     private final ServiceOfferingRepository services;
+    private final ServiceCategoryRepository categories;
 
-    public AdminService(UserAccountRepository users, AdminAuditRepository audits, ServiceOfferingRepository services) {
+    public AdminService(UserAccountRepository users, AdminAuditRepository audits, ServiceOfferingRepository services,
+                        ServiceCategoryRepository categories) {
         this.users = users;
         this.audits = audits;
         this.services = services;
+        this.categories = categories;
     }
 
     @Transactional(readOnly = true)
@@ -66,7 +70,7 @@ public class AdminService {
                 .toList();
         var charts = new AdminOverviewView.ChartMetrics(List.of(), List.of(), registrationPoints, categoryPoints,
                 List.of(), List.of(), List.of(), List.of());
-        var platform = new AdminOverviewView.PlatformMetrics(services.countActiveCategories(), services.countByActiveTrue(),
+        var platform = new AdminOverviewView.PlatformMetrics(categories.countByActiveTrue(), services.countByActiveTrue(),
                 null, null, null, null);
         return new AdminOverviewView(metrics,
                 new AdminOverviewView.BookingMetrics(null, null, null, null, null, null, null),
