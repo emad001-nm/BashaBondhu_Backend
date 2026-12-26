@@ -40,24 +40,38 @@ public class PrivateS3VerificationStorage {
     }
 
     private S3Client createClient() {
-        if (bucket.isBlank() || accessKey.isBlank() || secretKey.isBlank()) {
+        if (bucket.isBlank()) {
             throw new ConflictException("Provider document storage is not configured.");
         }
         var builder = S3Client.builder().region(Region.of(region))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build());
+        applyCredentials(builder);
         if (!endpoint.isBlank()) builder.endpointOverride(URI.create(endpoint));
         return builder.build();
     }
 
     private S3Presigner createSigner() {
-        if (bucket.isBlank() || accessKey.isBlank() || secretKey.isBlank()) {
+        if (bucket.isBlank()) {
             throw new ConflictException("Provider document storage is not configured.");
         }
         var builder = S3Presigner.builder().region(Region.of(region))
-                .credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)))
                 .serviceConfiguration(S3Configuration.builder().pathStyleAccessEnabled(pathStyle).build());
+        applyCredentials(builder);
         if (!endpoint.isBlank()) builder.endpointOverride(URI.create(endpoint));
         return builder.build();
+    }
+
+    private void applyCredentials(S3Client.Builder builder) {
+        if (accessKey.isBlank() && secretKey.isBlank()) return; // Use the ECS task role credential chain.
+        if (accessKey.isBlank() || secretKey.isBlank())
+            throw new ConflictException("Provider document storage credentials are incomplete.");
+        builder.credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)));
+    }
+
+    private void applyCredentials(S3Presigner.Builder builder) {
+        if (accessKey.isBlank() && secretKey.isBlank()) return; // Use the ECS task role credential chain.
+        if (accessKey.isBlank() || secretKey.isBlank())
+            throw new ConflictException("Provider document storage credentials are incomplete.");
+        builder.credentialsProvider(StaticCredentialsProvider.create(AwsBasicCredentials.create(accessKey, secretKey)));
     }
 }

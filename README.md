@@ -15,15 +15,13 @@ Hibernate updates local tables from mapped JPA entities. This behavior belongs t
 
 `local` is the default profile. It alone imports the ignored root `.env`, uses the local MySQL/Redis defaults, allows Hibernate `update`, and supports optional local bootstrap accounts. Keep real development passwords and JWT material in `.env`; do not put them in tracked files.
 
-For deployment, set `SPRING_PROFILES_ACTIVE=prod` and provide `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`, `JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` through the platform environment or secret manager. Production uses PostgreSQL and a TLS Redis URL (`rediss://...`) from Upstash; local development keeps its MySQL/Redis Compose setup. `application-prod.yml` disables all bootstrap accounts and sets Hibernate to `validate`. Apply and verify the PostgreSQL production schema before starting the API. Do not deploy sample values from `.env.example` or use local Compose database passwords.
+For deployment, set `SPRING_PROFILES_ACTIVE=prod` and provide `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_URL`, `JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` through AWS Secrets Manager/ECS task configuration. Production and local development both use MySQL; production uses a TLS Redis URL (`rediss://...`) from ElastiCache. `application-prod.yml` disables all bootstrap accounts and sets Hibernate to `validate`. Back up the current MySQL database and restore it to RDS before starting the API. Do not deploy sample values from `.env.example` or use local Compose database passwords.
 
 Build the API artifact with `./build-backend.sh clean package -DskipTests`, then run the resulting JAR with `SPRING_PROFILES_ACTIVE=prod`. Keep production secrets outside the repository and inject them at runtime.
 
-## Deploy on Render
+## Deploy on AWS
 
-The Render Blueprint is `render.yaml` and builds the API with the repository `Dockerfile`. Push this backend repository, create a Render Blueprint from it, then provide the requested secret environment values. Create a Render PostgreSQL database in Singapore and use its internal hostname in a JDBC URL such as `jdbc:postgresql://HOST:5432/DATABASE?sslmode=require`; supply its username and password separately. Create an Upstash Redis database and set `REDIS_URL` to the TLS TCP URL shown by Upstash (`rediss://default:TOKEN@HOST:PORT`). Set `CORS_ALLOWED_ORIGINS` to the exact Vercel production origin (comma-separated if you have more than one). The health probe is `/actuator/health`.
-
-Before enabling real customers, configure durable S3-compatible storage for verification documents and catalogue media. Do not rely on local container files for user uploads.
+See [`AWS_DEPLOYMENT.md`](AWS_DEPLOYMENT.md) for the AWS architecture and setup steps. The intended hosting is Amplify Hosting for the Vite frontend and ECS Fargate for the API, with RDS MySQL, TLS-enabled ElastiCache, private S3 buckets, and Secrets Manager. The API uses the ECS task IAM role for S3 access when static S3 credentials are not configured.
 
 ## Implemented endpoints
 
