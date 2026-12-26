@@ -13,7 +13,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>, JpaSpecificationExecutor<UserAccount> {
-    interface MonthlyRegistration { String getLabel(); Long getValue(); }
+    interface MonthlyRegistration { Number getYearMonth(); Long getValue(); }
 
     Optional<UserAccount> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
@@ -23,8 +23,9 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>,
     long countByStatus(AccountStatus status);
     List<UserAccount> findByRoleAndStatusOrderByFullNameAsc(Role role, AccountStatus status);
 
-    @Query(value = "SELECT DATE_FORMAT(created_at, '%Y-%m') AS label, COUNT(*) AS value " +
-            "FROM users WHERE created_at >= :fromDate GROUP BY DATE_FORMAT(created_at, '%Y-%m') ORDER BY label",
+    @Query(value = "SELECT (EXTRACT(YEAR FROM created_at) * 100 + EXTRACT(MONTH FROM created_at)) AS year_month, " +
+            "COUNT(*) AS value FROM users WHERE created_at >= :fromDate " +
+            "GROUP BY EXTRACT(YEAR FROM created_at), EXTRACT(MONTH FROM created_at) ORDER BY yearMonth",
             nativeQuery = true)
     List<MonthlyRegistration> registrationTrend(@Param("fromDate") LocalDateTime fromDate);
 }

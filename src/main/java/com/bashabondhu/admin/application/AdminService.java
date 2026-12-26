@@ -62,7 +62,10 @@ public class AdminService {
         var registrationRows = users.registrationTrend(YearMonth.now(ZoneOffset.UTC)
                 .minusMonths(11).atDay(1).atStartOfDay());
         Map<String, Long> registrations = new HashMap<>();
-        registrationRows.forEach(row -> registrations.put(row.getLabel(), row.getValue()));
+        registrationRows.forEach(row -> {
+            int yearMonth = row.getYearMonth().intValue();
+            registrations.put(YearMonth.of(yearMonth / 100, yearMonth % 100).toString(), row.getValue());
+        });
         List<AdminOverviewView.ChartPoint> registrationPoints = new ArrayList<>();
         DateTimeFormatter monthLabel = DateTimeFormatter.ofPattern("MMM yy");
         for (int offset = 11; offset >= 0; offset--) {
