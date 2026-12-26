@@ -9,5 +9,6 @@ public class AdminPaymentController{
  @GetMapping("/{id}") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public View detail(@PathVariable UUID id){return payments.detail(id);}
  @GetMapping("/{id}/callbacks") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public List<Callback> callbacks(@PathVariable UUID id){return payments.callbackHistory(id);}
  @GetMapping("/{id}/reconciliations") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public List<Reconciliation> reconciliations(@PathVariable UUID id){return payments.reconciliationHistory(id);}
+ @GetMapping("/{id}/history") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_VIEW')") public List<StatusHistory> history(@PathVariable UUID id){return payments.statusHistory(id);}
  @PostMapping("/{id}/reconciliations") @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PAYMENT_RECONCILE')") public Reconciliation reconcile(@AuthenticationPrincipal UUID actor,@PathVariable UUID id,@Valid @RequestBody ReconcileRequest request,jakarta.servlet.http.HttpServletRequest http){return payments.reconcile(actor,id,request,http.getRemoteAddr());}
 }

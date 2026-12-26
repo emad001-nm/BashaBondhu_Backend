@@ -50,12 +50,27 @@ app:
     enabled: ${BOOTSTRAP_ADMIN_ENABLED:false}
     email: ${BOOTSTRAP_ADMIN_EMAIL:}
     password: ${BOOTSTRAP_ADMIN_PASSWORD:}
+  bootstrap-provider:
+    enabled: ${BOOTSTRAP_PROVIDER_ENABLED:false}
+    email: ${BOOTSTRAP_PROVIDER_EMAIL:}
+    password: ${BOOTSTRAP_PROVIDER_PASSWORD:}
+  bootstrap-service-manager:
+    enabled: ${BOOTSTRAP_SERVICE_MANAGER_ENABLED:false}
+    email: ${BOOTSTRAP_SERVICE_MANAGER_EMAIL:}
+    password: ${BOOTSTRAP_SERVICE_MANAGER_PASSWORD:}
+  bootstrap-regional-operator:
+    enabled: ${BOOTSTRAP_REGIONAL_OPERATOR_ENABLED:false}
+    email: ${BOOTSTRAP_REGIONAL_OPERATOR_EMAIL:}
+    password: ${BOOTSTRAP_REGIONAL_OPERATOR_PASSWORD:}
   security:
     jwt-secret: ${JWT_SECRET:}
     access-token-ttl: ${JWT_ACCESS_TTL:PT15M}
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
 
 management:
+  health:
+    redis:
+      enabled: true
   endpoints:
     web:
       exposure:

@@ -119,6 +119,12 @@ public class ServiceOffering {
 
     public void setActive(boolean active) { this.active = active; }
 
+    public void updateDescription(String description) {
+        String validDescription = requireText(description, "Service description is required.");
+        if (validDescription.length() > 2000) throw new IllegalArgumentException("Service description must be 2000 characters or fewer.");
+        this.description = validDescription;
+    }
+
     @PrePersist
     void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
 

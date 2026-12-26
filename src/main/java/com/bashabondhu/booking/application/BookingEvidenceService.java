@@ -50,6 +50,20 @@ public class BookingEvidenceService {
         if(user.getRole()!=Role.ADMIN&&!actor.equals(booking.getCustomerId())&&!actor.equals(booking.getProviderId()))throw new NotFoundException("Booking not found.");
         return evidence.findByBookingIdOrderByUploadedAtAsc(bookingId).stream().map(this::view).toList();
     }
+    @Transactional public List<BookingEvidenceView> adminList(UUID actor,UUID bookingId,String remote){
+        bookings.findById(bookingId).orElseThrow(()->new NotFoundException("Booking not found."));
+        users.findById(actor).filter(u->u.getStatus()==AccountStatus.ACTIVE).orElseThrow(()->new NotFoundException("Account not found."));
+        List<BookingEvidence> items=evidence.findByBookingIdOrderByUploadedAtAsc(bookingId);
+        items.forEach(item->audits.save(new AdminAuditRecord(actor,"BOOKING_EVIDENCE_METADATA_ACCESSED","BOOKING_EVIDENCE",item.getId().toString(),null,item.getStage().name(),remote)));
+        return items.stream().map(this::view).toList();
+    }
+    @Transactional(noRollbackFor=RuntimeException.class) public Preview previewAdmin(UUID actor,UUID id,String remote){
+        BookingEvidence item=evidence.findById(id).orElseThrow(()->new NotFoundException("Booking evidence not found."));
+        bookings.findById(item.getBookingId()).orElseThrow(()->new NotFoundException("Booking not found."));
+        users.findById(actor).filter(u->u.getStatus()==AccountStatus.ACTIVE).orElseThrow(()->new NotFoundException("Account not found."));
+        audits.save(new AdminAuditRecord(actor,"BOOKING_EVIDENCE_ACCESSED","BOOKING_EVIDENCE",id.toString(),null,item.getStage().name(),remote));
+        return new Preview(storage.download(item.getStorageKey()),item.getContentType(),item.getOriginalFilename());
+    }
     @Transactional(noRollbackFor=RuntimeException.class) public Preview preview(UUID actor,UUID id,String remote){
         BookingEvidence item=evidence.findById(id).orElseThrow(()->new NotFoundException("Booking evidence not found."));
         list(actor,item.getBookingId());

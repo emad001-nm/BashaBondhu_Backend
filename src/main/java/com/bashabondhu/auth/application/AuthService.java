@@ -70,6 +70,24 @@ public class AuthService {
         return accountView(user);
     }
 
+    @Transactional
+    public AuthResponse.AccountView updateProfile(UUID id, String fullName, String phone) {
+        UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
+        String normalizedPhone = phone == null || phone.isBlank() ? null : phone.trim();
+        if (normalizedPhone != null && !normalizedPhone.equals(user.getPhone()) && users.existsByPhone(normalizedPhone))
+            throw new ConflictException("An account already uses this phone number.");
+        user.updateProfile(fullName, normalizedPhone);
+        return accountView(user);
+    }
+
+    @Transactional
+    public void updatePassword(UUID id, String currentPassword, String newPassword) {
+        UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
+        if (!passwordEncoder.matches(currentPassword, user.getPasswordHash()))
+            throw new BadCredentialsException("Current password is incorrect.");
+        user.updatePasswordHash(passwordEncoder.encode(newPassword));
+    }
+
     private AuthResponse response(UserAccount user) {
         return new AuthResponse(tokenService.issue(user), "Bearer", Instant.now().plus(jwtProperties.accessTokenTtl()), accountView(user));
     }
@@ -81,13 +99,41 @@ public class AuthService {
         managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> permissions.add(switch (permission) {
             case BOOKINGS_VIEW -> "BOOKING_VIEW";
             case BOOKINGS_MANAGE -> "BOOKING_MANAGE";
+            case BOOKING_ESCALATE -> "MANAGER_BOOKING_ESCALATE";
             case QUOTATIONS_REVIEW -> "QUOTATION_VIEW";
             case CUSTOMERS_VIEW -> "CUSTOMER_VIEW";
             case PROVIDERS_VIEW -> "PROVIDER_VIEW";
+            case PROVIDER_REVIEW_RECOMMEND -> "MANAGER_PROVIDER_REVIEW_RECOMMEND";
+            case PROVIDER_MISCONDUCT_ESCALATE -> "MANAGER_PROVIDER_MISCONDUCT_ESCALATE";
+            case CUSTOMER_ABUSE_ESCALATE -> "MANAGER_CUSTOMER_ABUSE_ESCALATE";
+            case SERVICES_VIEW -> "MANAGER_SERVICE_VIEW";
+            case SERVICE_SUGGEST -> "MANAGER_SERVICE_SUGGEST";
+            case SERVICE_DESCRIPTION_UPDATE -> "MANAGER_SERVICE_DESCRIPTION_UPDATE";
+            case SERVICE_ACTIVATION_REQUEST -> "MANAGER_SERVICE_ACTIVATION_REQUEST";
+            case PRICING_VIEW -> "MANAGER_PRICING_VIEW";
+            case PRICING_SUGGEST -> "MANAGER_PRICING_SUGGEST";
+            case PRICING_ADJUST -> "MANAGER_PRICING_ADJUST";
+            case QUOTATIONS_MONITOR -> "MANAGER_QUOTATIONS_MONITOR";
+            case QUOTATION_ESCALATE -> "MANAGER_QUOTATION_ESCALATE";
+            case SERVICE_AREAS_VIEW -> "MANAGER_SERVICE_AREAS_VIEW";
+            case SERVICE_AREA_EXPANSION_RECOMMEND -> "MANAGER_SERVICE_AREA_EXPANSION_RECOMMEND";
+            case SCHEDULE_VIEW -> "MANAGER_SCHEDULE_VIEW";
+            case MISSED_APPOINTMENT_ESCALATE -> "MANAGER_MISSED_APPOINTMENT_ESCALATE";
             case COMPLAINTS_MANAGE -> "DISPUTE_MANAGE";
+            case COMPLAINTS_VIEW -> "MANAGER_COMPLAINTS_VIEW";
+            case COMPLAINTS_ASSIGN -> "MANAGER_COMPLAINTS_ASSIGN";
+            case COMPLAINTS_NOTE -> "MANAGER_COMPLAINTS_NOTE";
+            case COMPLAINTS_ESCALATE -> "MANAGER_COMPLAINTS_ESCALATE";
+            case REFUNDS_VIEW -> "MANAGER_REFUNDS_VIEW";
+            case REFUNDS_RECOMMEND -> "MANAGER_REFUNDS_RECOMMEND";
+            case REFUNDS_ESCALATE -> "MANAGER_REFUNDS_ESCALATE";
+            case PROVIDER_PERFORMANCE_VIEW -> "MANAGER_PROVIDER_PERFORMANCE_VIEW";
+            case REVENUE_REPORT_VIEW -> "MANAGER_REVENUE_REPORT_VIEW";
+            case PROMOTIONS_VIEW -> "MANAGER_PROMOTIONS_VIEW";
+            case PROMOTION_REQUEST -> "MANAGER_PROMOTION_REQUEST";
             case REPORTS_VIEW -> "REPORT_VIEW";
         })));
-        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getRole(), user.isEmailVerified(), Set.copyOf(permissions));
+        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(), user.getRole(), user.isEmailVerified(), Set.copyOf(permissions));
     }
 
     private String normalizeEmail(String email) { return email.trim().toLowerCase(Locale.ROOT); }

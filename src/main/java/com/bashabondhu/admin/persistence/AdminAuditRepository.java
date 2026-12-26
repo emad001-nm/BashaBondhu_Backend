@@ -11,4 +11,5 @@ public interface AdminAuditRepository extends Repository<AdminAuditRecord, UUID>
     <S extends AdminAuditRecord> S save(S record);
     Page<AdminAuditRecord> findByEntityTypeIgnoreCaseAndEntityIdOrderByOccurredAtDesc(
             String entityType, String entityId, Pageable pageable);
+    Page<AdminAuditRecord> findByActorIdOrderByOccurredAtDesc(UUID actorId, Pageable pageable);
 }

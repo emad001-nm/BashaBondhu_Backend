@@ -24,6 +24,8 @@ public class ProviderAreaAvailability {
     private UUID locationId;
     @Column(nullable = false)
     private boolean available;
+    @Column(name = "travel_distance_km")
+    private Integer travelDistanceKm;
     @Column(name = "updated_at", nullable = false)
     private Instant updatedAt;
 
@@ -39,10 +41,12 @@ public class ProviderAreaAvailability {
         this.updatedAt = updatedAt;
     }
     public void setAvailable(boolean available) { this.available = available; }
+    public void setTravelDistanceKm(Integer travelDistanceKm) { this.travelDistanceKm = travelDistanceKm; }
     @PrePersist @PreUpdate void touch() { updatedAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getProviderId() { return providerId; }
     public UUID getLocationId() { return locationId; }
     public boolean isAvailable() { return available; }
+    public Integer getTravelDistanceKm() { return travelDistanceKm; }
     public Instant getUpdatedAt() { return updatedAt; }
 }

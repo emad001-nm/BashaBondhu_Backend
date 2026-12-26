@@ -8,5 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface ServiceAreaCoverageRepository extends JpaRepository<ServiceAreaCoverage, UUID> {
     List<ServiceAreaCoverage> findAllByOrderByUpdatedAtDesc();
+    List<ServiceAreaCoverage> findByManagerId(UUID managerId);
     Optional<ServiceAreaCoverage> findByLocationId(UUID locationId);
 }

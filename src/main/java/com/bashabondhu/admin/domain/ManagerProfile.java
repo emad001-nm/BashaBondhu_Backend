@@ -43,6 +43,10 @@ public class ManagerProfile {
         this.permissions = new LinkedHashSet<>(permissions);
     }
 
+    public boolean addMissingPermissions(Set<ManagerPermission> permissionsToGrant) {
+        return permissions.addAll(permissionsToGrant);
+    }
+
     public UUID getManagerId() { return managerId; }
     public Set<String> getCategorySlugs() { return categorySlugs; }
     public Set<String> getRegions() { return regions; }

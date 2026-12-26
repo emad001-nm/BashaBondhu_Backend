@@ -26,7 +26,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class BookingWorkflowController {
     private final BookingWorkflowService workflow;
     private final BookingEvidenceService evidence;
-    public BookingWorkflowController(BookingWorkflowService workflow,BookingEvidenceService evidence) { this.workflow = workflow; this.evidence=evidence; }
+    private final com.bashabondhu.booking.application.ProviderJobUpdateService jobUpdates;
+    public BookingWorkflowController(BookingWorkflowService workflow,BookingEvidenceService evidence,
+            com.bashabondhu.booking.application.ProviderJobUpdateService jobUpdates) {
+        this.workflow = workflow; this.evidence=evidence; this.jobUpdates=jobUpdates;
+    }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('CUSTOMER')")
     public BookingView create(@AuthenticationPrincipal UUID customerId, @Valid @RequestBody CreateBookingRequest request) {
@@ -34,10 +38,38 @@ public class BookingWorkflowController {
     }
     @GetMapping("/mine") @PreAuthorize("hasRole('CUSTOMER')")
     public List<BookingView> mine(@AuthenticationPrincipal UUID customerId) { return workflow.customerBookings(customerId); }
+    @GetMapping("/{id}/status-history") @PreAuthorize("hasRole('CUSTOMER')")
+    public List<BookingStatusHistoryView> customerHistory(@AuthenticationPrincipal UUID customerId, @PathVariable UUID id) {
+        return workflow.customerHistory(customerId, id).stream().map(item -> new BookingStatusHistoryView(
+                item.getId(), item.getPreviousStatus(), item.getNewStatus(), item.getReason(),
+                item.getChangedBy(), item.getSource(), item.getOccurredAt())).toList();
+    }
     @GetMapping("/provider/requests") @PreAuthorize("hasRole('PROVIDER')")
     public List<BookingView> requests(@AuthenticationPrincipal UUID providerId) { return workflow.availableRequests(providerId); }
+    @PostMapping("/provider/requests/{bookingId}/decline") @PreAuthorize("hasRole('PROVIDER')")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void declineRequest(@AuthenticationPrincipal UUID providerId, @PathVariable UUID bookingId,
+            @Valid @RequestBody ProviderBookingDeclineRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        workflow.declineRequest(providerId, bookingId, request, http.getRemoteAddr());
+    }
     @GetMapping("/provider/mine") @PreAuthorize("hasRole('PROVIDER')")
     public List<BookingView> providerBookings(@AuthenticationPrincipal UUID providerId) { return workflow.providerRequests(providerId); }
+    @GetMapping("/{id}/provider-updates") @PreAuthorize("hasAnyRole('CUSTOMER','PROVIDER','ADMIN')")
+    public List<ProviderJobUpdateView> providerUpdates(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id) {
+        return jobUpdates.list(actorId, id);
+    }
+    @PostMapping("/{id}/provider-updates") @PreAuthorize("hasRole('PROVIDER')")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ProviderJobUpdateView addProviderUpdate(@AuthenticationPrincipal UUID providerId, @PathVariable UUID id,
+            @Valid @RequestBody ProviderJobUpdateRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        return jobUpdates.create(providerId, id, request, http.getRemoteAddr());
+    }
+    @PatchMapping("/{id}/provider-updates/{updateId}/decision") @PreAuthorize("hasRole('CUSTOMER')")
+    public ProviderJobUpdateView decideExtraWork(@AuthenticationPrincipal UUID customerId, @PathVariable UUID id,
+            @PathVariable UUID updateId, @Valid @RequestBody ProviderJobUpdateDecisionRequest request,
+            jakarta.servlet.http.HttpServletRequest http) {
+        return jobUpdates.decide(customerId, id, updateId, request, http.getRemoteAddr());
+    }
     @PatchMapping("/{id}/status") @PreAuthorize("hasAnyRole('CUSTOMER','PROVIDER')")
     public BookingView transition(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody BookingTransitionRequest request) {

@@ -1,6 +1,8 @@
 package com.bashabondhu.booking.api;
 
 import com.bashabondhu.booking.application.BookingManagementService;
+import com.bashabondhu.booking.application.BookingEvidenceService;
+import com.bashabondhu.booking.api.BookingEvidenceView;
 import com.bashabondhu.booking.domain.BookingStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -21,6 +23,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.ResponseEntity;
 
 @Validated
 @RestController
@@ -28,7 +34,8 @@ import org.springframework.web.bind.annotation.RestController;
 @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_BOOKING_VIEW','PERM_BOOKING_MANAGE')")
 public class AdminBookingController {
     private final BookingManagementService bookings;
-    public AdminBookingController(BookingManagementService bookings) { this.bookings = bookings; }
+    private final BookingEvidenceService evidence;
+    public AdminBookingController(BookingManagementService bookings, BookingEvidenceService evidence) { this.bookings = bookings; this.evidence = evidence; }
 
     @GetMapping("/summary")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_VIEW')")
@@ -52,6 +59,23 @@ public class AdminBookingController {
     @GetMapping("/{id}")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_VIEW')")
     public BookingView detail(@PathVariable UUID id) { return bookings.detail(id); }
+
+    @GetMapping("/{id}/evidence")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_VIEW')")
+    public List<BookingEvidenceView> evidence(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return evidence.adminList(actorId, id, httpRequest.getRemoteAddr());
+    }
+
+    @GetMapping("/evidence/{evidenceId}/preview")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_VIEW')")
+    public ResponseEntity<byte[]> previewEvidence(@AuthenticationPrincipal UUID actorId, @PathVariable UUID evidenceId,
+            jakarta.servlet.http.HttpServletRequest httpRequest) {
+        var file = evidence.previewAdmin(actorId, evidenceId, httpRequest.getRemoteAddr());
+        return ResponseEntity.ok().contentType(MediaType.parseMediaType(file.contentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(file.filename()).build().toString())
+                .body(file.content());
+    }
 
     @GetMapping("/{id}/status-history")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_VIEW')")

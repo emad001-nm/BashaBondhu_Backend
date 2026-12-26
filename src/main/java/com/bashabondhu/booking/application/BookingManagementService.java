@@ -227,6 +227,7 @@ public class BookingManagementService {
                 booking.getServiceId(), serviceNames.get(booking.getServiceId()), booking.getLocationId(),
                 locationNames.get(booking.getLocationId()), booking.getServiceAddress(), booking.getScheduledAt(),
                 booking.getBookingValue(), booking.getStatus(), delayed, booking.getCancellationReason(),
-                booking.getDisputeSummary(), booking.getCreatedAt(), booking.getUpdatedAt());
+                booking.getDisputeSummary(), booking.getCreatedAt(), booking.getUpdatedAt(), booking.getSpecialInstructions(),
+                booking.getProblemTitle(), booking.getProblemDescription(), booking.getRequestExpiresAt(), booking.getBookingMethod());
     }
 }

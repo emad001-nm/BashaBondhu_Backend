@@ -35,7 +35,16 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/register", "/api/v1/auth/login").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html", "/actuator/health/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/services/**", "/api/v1/categories/**", "/api/v1/locations/**", "/api/v1/providers/**").permitAll()
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/services/**",
+                                "/api/v1/categories/**",
+                                "/api/v1/locations/**",
+                                "/api/v1/providers/featured",
+                                "/api/v1/providers/search",
+                                "/api/v1/providers/*/public",
+                                "/api/v1/providers/*/profile",
+                                "/api/v1/providers/*/portfolio/*/image",
+                                "/api/v1/public/**").permitAll()
                         .anyRequest().authenticated())
                 .addFilterBefore(bearerTokenFilter, UsernamePasswordAuthenticationFilter.class)
                 .build();

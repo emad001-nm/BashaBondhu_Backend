@@ -68,6 +68,11 @@ public class UserAccount {
     public String getEmail() { return email; }
     public String getPhone() { return phone; }
     public String getPasswordHash() { return passwordHash; }
+    public void updateProfile(String fullName, String phone) {
+        this.fullName = fullName.trim();
+        this.phone = phone == null || phone.isBlank() ? null : phone.trim();
+    }
+    public void updatePasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }
     public Instant getCreatedAt() { return createdAt; }
