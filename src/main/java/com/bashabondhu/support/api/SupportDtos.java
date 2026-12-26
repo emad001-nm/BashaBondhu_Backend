@@ -9,7 +9,7 @@ public final class SupportDtos{private SupportDtos(){}
  public record Category(UUID id,String name,String slug,String description,int displayOrder,boolean active){}
  public record Priority(UUID id,String name,String code,int sortOrder,int responseTargetMinutes,boolean active){}
  public record History(UUID id,String actionType,String previousValue,String newValue,String reason,UUID actorId,Instant occurredAt){}
- public record Ticket(UUID id,String ticketReference,UUID requesterId,UUID categoryId,String categoryName,UUID priorityId,String priorityName,int responseTargetMinutes,String subject,String description,SupportTicketStatus status,UUID assignedAgentId,String assignedAgentName,boolean escalated,String escalationReason,Instant escalatedAt,Instant firstResponseAt,Instant resolvedAt,Instant createdAt,Instant updatedAt,List<History> history){}
+ public record Ticket(UUID id,String ticketReference,UUID requesterId,UUID bookingId,UUID categoryId,String categoryName,UUID priorityId,String priorityName,int responseTargetMinutes,String subject,String description,SupportTicketStatus status,UUID assignedAgentId,String assignedAgentName,boolean escalated,String escalationReason,Instant escalatedAt,Instant firstResponseAt,Instant resolvedAt,Instant createdAt,Instant updatedAt,List<History> history){}
  public record Summary(long total,long open,long inProgress,long waitingCustomer,long resolved,long escalated,long overdueFirstResponse,long averageResolutionMinutes){}
  public record AgentPerformance(UUID agentId,String name,long assigned,long open,long resolved,long averageResolutionMinutes){}
  public record Agent(UUID id,String name,String email){}

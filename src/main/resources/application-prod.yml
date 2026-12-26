@@ -1,0 +1,31 @@
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+
+app:
+  bootstrap-customer:
+    enabled: false
+  bootstrap-admin:
+    enabled: false
+  bootstrap-provider:
+    enabled: false
+  bootstrap-service-manager:
+    enabled: false
+  bootstrap-support-agent:
+    enabled: false
+  bootstrap-regional-operator:
+    enabled: false
+  security:
+    jwt-secret: ${JWT_SECRET}
+    access-token-ttl: ${JWT_ACCESS_TTL:PT15M}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS}

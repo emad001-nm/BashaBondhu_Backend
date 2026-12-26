@@ -3,6 +3,8 @@ package com.bashabondhu.support.api;
 import com.bashabondhu.admin.domain.AdminAuditRecord;
 import com.bashabondhu.admin.persistence.AdminAuditRepository;
 import com.bashabondhu.common.exception.NotFoundException;
+import com.bashabondhu.common.exception.ConflictException;
+import com.bashabondhu.booking.persistence.BookingRepository;
 import com.bashabondhu.support.application.SupportManagementService;
 import com.bashabondhu.support.domain.*;
 import com.bashabondhu.support.persistence.*;
@@ -33,13 +35,14 @@ public class ProviderSupportController {
     private final AdminAuditRepository audits;
     private final SupportTicketEvidenceRepository evidence;
     private final PrivateS3VerificationStorage storage;
+    private final BookingRepository bookings;
 
     public ProviderSupportController(SupportTicketRepository tickets, SupportTicketHistoryRepository history,
             SupportCategoryRepository categories, SupportPriorityRepository priorities,
             SupportManagementService support, AdminAuditRepository audits,
-            SupportTicketEvidenceRepository evidence, PrivateS3VerificationStorage storage) {
+            SupportTicketEvidenceRepository evidence, PrivateS3VerificationStorage storage, BookingRepository bookings) {
         this.tickets=tickets;this.history=history;this.categories=categories;this.priorities=priorities;
-        this.support=support;this.audits=audits;this.evidence=evidence;this.storage=storage;
+        this.support=support;this.audits=audits;this.evidence=evidence;this.storage=storage;this.bookings=bookings;
     }
 
     @GetMapping("/options")
@@ -62,8 +65,10 @@ public class ProviderSupportController {
                 .orElseThrow(()->new NotFoundException("Support category not found."));
         SupportPriority priority=priorities.findById(request.priorityId()).filter(SupportPriority::isActive)
                 .orElseThrow(()->new NotFoundException("Support priority not found."));
+        if(request.bookingId()!=null)bookings.findById(request.bookingId()).filter(item->providerId.equals(item.getProviderId()))
+                .orElseThrow(()->new ConflictException("The selected booking is not assigned to this provider."));
         SupportTicket ticket=tickets.save(new SupportTicket("SUP-"+UUID.randomUUID().toString().substring(0,12).toUpperCase(Locale.ROOT),providerId,
-                category.getId(),priority.getId(),request.subject(),request.description()));
+                request.bookingId(),category.getId(),priority.getId(),request.subject(),request.description()));
         history.save(new SupportTicketHistory(ticket.getId(),"CREATED",null,SupportTicketStatus.OPEN.name(),"Provider opened a support ticket.",providerId));
         audits.save(new AdminAuditRecord(providerId,"SUPPORT_TICKET_CREATED","SUPPORT_TICKET",ticket.getId().toString(),null,
                 category.getName()+" / "+priority.getName(),http.getRemoteAddr()));
@@ -130,7 +135,7 @@ public class ProviderSupportController {
     public record Option(UUID id,String name){}
     public record Options(List<Option> categories,List<Option> priorities){}
     public record CreateRequest(@NotNull UUID categoryId,@NotNull UUID priorityId,@NotBlank @Size(max=160)String subject,
-                                @NotBlank @Size(max=3000)String description){}
+                                @NotBlank @Size(max=3000)String description,UUID bookingId){}
     public record ReplyRequest(@NotBlank @Size(max=1000)String message){}
     public record EvidenceRequest(@NotBlank @Size(max=240) String filename,
             @NotBlank @jakarta.validation.constraints.Pattern(regexp="image/jpeg|image/png|application/pdf") String contentType,

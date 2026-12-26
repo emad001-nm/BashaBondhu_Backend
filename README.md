@@ -9,7 +9,21 @@ Java 21 / Spring Boot modular-monolith API for the BashaBondhu marketplace and A
 3. Run IntelliJ with this backend directory as its working directory so Spring loads `.env`.
 4. Or run `mvn spring-boot:run` from this directory. When building through Docker on the shared NTFS workspace, use `./build-backend.sh clean package -DskipTests`. The script uses a persistent Docker Maven cache and makes generated `target/` files writable by IntelliJ, even when Docker maps its build user to `nobody`.
 
-Hibernate creates or updates tables from mapped JPA entities (`JPA_DDL_AUTO`, default `update`). This is for local development; set `JPA_DDL_AUTO=validate` in deployed environments after applying a reviewed database schema change process. Never use the sample local passwords in a deployed environment.
+Hibernate updates local tables from mapped JPA entities. This behavior belongs to the `local` profile; production uses `validate` after the production schema has been applied.
+
+## Runtime profiles
+
+`local` is the default profile. It alone imports the ignored root `.env`, uses the local MySQL/Redis defaults, allows Hibernate `update`, and supports optional local bootstrap accounts. Keep real development passwords and JWT material in `.env`; do not put them in tracked files.
+
+For deployment, set `SPRING_PROFILES_ACTIVE=prod` and provide `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `REDIS_HOST`, `JWT_SECRET`, and `CORS_ALLOWED_ORIGINS` through the platform environment or secret manager. `application-prod.yml` disables all bootstrap accounts and sets Hibernate to `validate`. Apply and verify the production database schema before starting the API. Do not deploy sample values from `.env.example` or use local Compose database passwords.
+
+Build the API artifact with `./build-backend.sh clean package -DskipTests`, then run the resulting JAR with `SPRING_PROFILES_ACTIVE=prod`. Keep production secrets outside the repository and inject them at runtime.
+
+## Deploy on Render
+
+The Render Blueprint is `render.yaml` and builds the API with the repository `Dockerfile`. Push this backend repository, create a Render Blueprint from it, then provide the requested secret environment values. Render does not provision MySQL for this service: use an external production MySQL database and Redis endpoint reachable from the Singapore region, and supply their connection details. Set `CORS_ALLOWED_ORIGINS` to the exact Vercel production origin (comma-separated if you have more than one). The health probe is `/actuator/health`.
+
+Before enabling real customers, configure durable S3-compatible storage for verification documents and catalogue media. Do not rely on local container files for user uploads.
 
 ## Implemented endpoints
 
