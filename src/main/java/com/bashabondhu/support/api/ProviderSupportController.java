@@ -8,7 +8,7 @@ import com.bashabondhu.booking.persistence.BookingRepository;
 import com.bashabondhu.support.application.SupportManagementService;
 import com.bashabondhu.support.domain.*;
 import com.bashabondhu.support.persistence.*;
-import com.bashabondhu.provider.application.PrivateS3VerificationStorage;
+import com.bashabondhu.provider.application.CloudinaryPrivateStorage;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -34,13 +34,13 @@ public class ProviderSupportController {
     private final SupportManagementService support;
     private final AdminAuditRepository audits;
     private final SupportTicketEvidenceRepository evidence;
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
     private final BookingRepository bookings;
 
     public ProviderSupportController(SupportTicketRepository tickets, SupportTicketHistoryRepository history,
             SupportCategoryRepository categories, SupportPriorityRepository priorities,
             SupportManagementService support, AdminAuditRepository audits,
-            SupportTicketEvidenceRepository evidence, PrivateS3VerificationStorage storage, BookingRepository bookings) {
+            SupportTicketEvidenceRepository evidence, CloudinaryPrivateStorage storage, BookingRepository bookings) {
         this.tickets=tickets;this.history=history;this.categories=categories;this.priorities=priorities;
         this.support=support;this.audits=audits;this.evidence=evidence;this.storage=storage;this.bookings=bookings;
     }
@@ -93,13 +93,13 @@ public class ProviderSupportController {
         requireOwnedTicket(providerId, id);
         String filename = Normalizer.normalize(request.filename(), Normalizer.Form.NFKC)
                 .replaceAll("[/\\\\\\p{Cntrl}]", "_");
-        String key = "support-evidence/" + id + "/" + UUID.randomUUID();
+        String key = storage.keyWithExtension("support-evidence/" + id + "/" + UUID.randomUUID(), request.contentType());
         SupportTicketEvidence item = evidence.save(new SupportTicketEvidence(id, providerId, key, filename,
                 request.contentType(), request.sizeBytes()));
         String url = storage.uploadUrl(key, request.contentType());
         audits.save(new AdminAuditRecord(providerId, "SUPPORT_EVIDENCE_UPLOAD_URL_CREATED", "SUPPORT_EVIDENCE",
                 item.getId().toString(), null, request.contentType(), http.getRemoteAddr()));
-        return new UploadUrl(item.getId(), url, 600);
+        return new UploadUrl(item.getId(), url, 3600);
     }
 
     @GetMapping("/{id}/evidence")

@@ -331,8 +331,8 @@ public class PublicProviderService {
                 .findFirst().orElseThrow(() -> new NotFoundException("Portfolio item not found."));
         if (item.getReviewStatus() != com.bashabondhu.provider.domain.PortfolioReviewStatus.APPROVED)
             throw new NotFoundException("Portfolio image is not public.");
-        if (item.getImageUrl() == null || !item.getImageUrl().startsWith("s3:"))
-            throw new NotFoundException("Portfolio image is not stored in the private object store.");
+        if (item.getImageUrl() == null || !item.getImageUrl().startsWith("cloudinary:"))
+            throw new NotFoundException("Portfolio image is not stored in Cloudinary.");
         return item.getImageUrl().substring(3);
     }
 
@@ -467,7 +467,7 @@ public class PublicProviderService {
         List<PortfolioItemView> portfolioViews = profile == null ? List.of() :
                 profile.getPortfolioImages().stream()
                         .filter(img -> !publicOnly || img.getReviewStatus() == com.bashabondhu.provider.domain.PortfolioReviewStatus.APPROVED)
-                        .map(img -> new PortfolioItemView(img.getItemId(), img.getImageUrl().startsWith("s3:")
+                        .map(img -> new PortfolioItemView(img.getItemId(), img.getImageUrl().startsWith("cloudinary:")
                                         ? "/api/v1/providers/" + provider.getId() + "/portfolio/" + img.getItemId() + "/image"
                                         : img.getImageUrl(), img.getTitle(),
                                 img.getDescription(), img.getServiceCategory(), img.getCompletedAt(), img.getCaption(),

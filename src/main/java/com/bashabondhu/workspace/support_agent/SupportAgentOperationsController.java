@@ -15,7 +15,7 @@ import com.bashabondhu.payment.domain.*;
 import com.bashabondhu.payment.persistence.PaymentTransactionRepository;
 import com.bashabondhu.support.domain.*;
 import com.bashabondhu.support.persistence.*;
-import com.bashabondhu.provider.application.PrivateS3VerificationStorage;
+import com.bashabondhu.provider.application.CloudinaryPrivateStorage;
 import org.springframework.http.*;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -47,7 +47,7 @@ public class SupportAgentOperationsController {
     private final BookingRepository bookings;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
     private final DisputeManagementService disputeManagement;
     private final BookingStatusHistoryRepository bookingHistory;
 
@@ -55,7 +55,7 @@ public class SupportAgentOperationsController {
             SupportTicketEvidenceRepository ticketEvidence, SupportCategoryRepository categories, SupportPriorityRepository priorities,
             DisputeCaseRepository disputes, DisputeHistoryRepository disputeHistory, DisputeEvidenceRepository disputeEvidence,
             PaymentTransactionRepository payments, BookingRepository bookings, UserAccountRepository users, AdminAuditRepository audits,
-            PrivateS3VerificationStorage storage, DisputeManagementService disputeManagement,BookingStatusHistoryRepository bookingHistory) {
+            CloudinaryPrivateStorage storage, DisputeManagementService disputeManagement,BookingStatusHistoryRepository bookingHistory) {
         this.tickets=tickets; this.ticketHistory=ticketHistory; this.ticketEvidence=ticketEvidence; this.categories=categories;
         this.priorities=priorities; this.disputes=disputes; this.disputeHistory=disputeHistory; this.disputeEvidence=disputeEvidence;
         this.payments=payments; this.bookings=bookings; this.users=users; this.audits=audits;this.storage=storage;this.disputeManagement=disputeManagement;this.bookingHistory=bookingHistory;

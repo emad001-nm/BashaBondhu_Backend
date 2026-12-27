@@ -163,7 +163,7 @@ public class ProviderPublicProfile {
             if (portfolioImages.size() > 12) throw new IllegalArgumentException("You can upload up to 12 portfolio images.");
             for (PortfolioImage item : portfolioImages) {
                 if (item == null) continue;
-                String url = item.getImageUrl() != null && item.getImageUrl().startsWith("s3:")
+                String url = item.getImageUrl() != null && item.getImageUrl().startsWith("cloudinary:")
                         ? item.getImageUrl() : validateHttpUrl(item.getImageUrl(), "Portfolio image URL");
                 if (url == null) throw new IllegalArgumentException("Portfolio image URL is required.");
                 String caption = cleanOptional(item.getCaption(), 180, "Portfolio caption");

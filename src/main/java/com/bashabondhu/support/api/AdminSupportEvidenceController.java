@@ -3,7 +3,7 @@ package com.bashabondhu.support.api;
 import com.bashabondhu.admin.domain.AdminAuditRecord;
 import com.bashabondhu.admin.persistence.AdminAuditRepository;
 import com.bashabondhu.common.exception.NotFoundException;
-import com.bashabondhu.provider.application.PrivateS3VerificationStorage;
+import com.bashabondhu.provider.application.CloudinaryPrivateStorage;
 import com.bashabondhu.support.domain.SupportTicketEvidence;
 import com.bashabondhu.support.persistence.SupportTicketEvidenceRepository;
 import com.bashabondhu.support.persistence.SupportTicketRepository;
@@ -23,11 +23,11 @@ import java.util.UUID;
 public class AdminSupportEvidenceController {
     private final SupportTicketRepository tickets;
     private final SupportTicketEvidenceRepository evidence;
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
     private final AdminAuditRepository audits;
 
     public AdminSupportEvidenceController(SupportTicketRepository tickets, SupportTicketEvidenceRepository evidence,
-                                          PrivateS3VerificationStorage storage, AdminAuditRepository audits) {
+                                          CloudinaryPrivateStorage storage, AdminAuditRepository audits) {
         this.tickets = tickets; this.evidence = evidence; this.storage = storage; this.audits = audits;
     }
 

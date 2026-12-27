@@ -1,6 +1,6 @@
 package com.bashabondhu.provider.api;
 
-import com.bashabondhu.provider.application.PrivateS3VerificationStorage;
+import com.bashabondhu.provider.application.CloudinaryPrivateStorage;
 import com.bashabondhu.provider.application.PublicProviderService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -19,10 +19,10 @@ import java.util.UUID;
 
 @RestController
 public class ProviderPortfolioUploadController {
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
     private final PublicProviderService providers;
 
-    public ProviderPortfolioUploadController(PrivateS3VerificationStorage storage, PublicProviderService providers) {
+    public ProviderPortfolioUploadController(CloudinaryPrivateStorage storage, PublicProviderService providers) {
         this.storage = storage;
         this.providers = providers;
     }
@@ -38,7 +38,7 @@ public class ProviderPortfolioUploadController {
         String extension = request.contentType().equals("image/jpeg") ? "jpg"
                 : request.contentType().equals("image/png") ? "png" : "webp";
         String key = "provider-portfolio/" + providerId + "/" + UUID.randomUUID() + "." + extension;
-        return new UploadUrl("s3:" + key, storage.uploadUrl(key, request.contentType()));
+        return new UploadUrl("cloudinary:" + key, storage.uploadUrl(key, request.contentType()));
     }
 
     @GetMapping("/api/v1/providers/{providerId}/portfolio/{itemId}/image")

@@ -30,10 +30,10 @@ public class ProviderVerificationService {
     private final ProviderVerificationDocumentRepository documents;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
 
     public ProviderVerificationService(ProviderVerificationDocumentRepository documents, UserAccountRepository users,
-                                       AdminAuditRepository audits, PrivateS3VerificationStorage storage) {
+                                       AdminAuditRepository audits, CloudinaryPrivateStorage storage) {
         this.documents = documents;
         this.users = users;
         this.audits = audits;
@@ -56,13 +56,13 @@ public class ProviderVerificationService {
         if (!ALLOWED_TYPES.contains(contentType)) throw new ConflictException("Only PDF, JPG and PNG documents are accepted.");
         String filename = Normalizer.normalize(request.filename(), Normalizer.Form.NFKC).replaceAll("[/\\\\\\p{Cntrl}]", "_");
         String id = UUID.randomUUID().toString();
-        String key = "provider-verification/" + providerId + "/" + id;
+        String key = storage.keyWithExtension("provider-verification/" + providerId + "/" + id, contentType);
         ProviderVerificationDocument doc = documents.save(new ProviderVerificationDocument(providerId,
                 request.documentType().trim(), key, filename, contentType));
         String url = storage.uploadUrl(key, contentType);
         audits.save(new AdminAuditRecord(providerId, "PROVIDER_DOCUMENT_UPLOAD_URL_CREATED", "PROVIDER_DOCUMENT",
                 doc.getId().toString(), null, request.documentType().trim(), remoteAddress));
-        return new UploadUrl(doc.getId(), url, 600);
+        return new UploadUrl(doc.getId(), url, 3600);
     }
 
     @Transactional(readOnly = true)

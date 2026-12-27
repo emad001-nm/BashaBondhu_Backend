@@ -15,7 +15,7 @@ import com.bashabondhu.booking.persistence.BookingEvidenceRepository;
 import com.bashabondhu.booking.persistence.BookingRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
-import com.bashabondhu.provider.application.PrivateS3VerificationStorage;
+import com.bashabondhu.provider.application.CloudinaryPrivateStorage;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.UUID;
@@ -28,9 +28,9 @@ public class BookingEvidenceService {
     private final BookingEvidenceRepository evidence;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
-    private final PrivateS3VerificationStorage storage;
+    private final CloudinaryPrivateStorage storage;
     public BookingEvidenceService(BookingRepository bookings,BookingEvidenceRepository evidence,UserAccountRepository users,
-            AdminAuditRepository audits,PrivateS3VerificationStorage storage){this.bookings=bookings;this.evidence=evidence;this.users=users;this.audits=audits;this.storage=storage;}
+            AdminAuditRepository audits,CloudinaryPrivateStorage storage){this.bookings=bookings;this.evidence=evidence;this.users=users;this.audits=audits;this.storage=storage;}
 
     @Transactional public UploadUrl initiate(UUID providerId,UUID bookingId,BookingEvidenceRequest request,String remote){
         var user=users.findById(providerId).filter(u->u.getRole()==Role.PROVIDER&&u.getStatus()==AccountStatus.ACTIVE).orElseThrow(()->new NotFoundException("Provider not found."));
@@ -38,11 +38,11 @@ public class BookingEvidenceService {
         boolean inStage=request.stage()==BookingEvidenceStage.BEFORE_SERVICE&&booking.getStatus()==BookingStatus.ARRIVED||request.stage()==BookingEvidenceStage.AFTER_SERVICE&&booking.getStatus()==BookingStatus.IN_PROGRESS;
         if(!inStage)throw new ConflictException("Evidence cannot be uploaded at this booking stage.");
         String filename=Normalizer.normalize(request.filename(),Normalizer.Form.NFKC).replaceAll("[/\\\\\\p{Cntrl}]","_");
-        String key="booking-evidence/"+bookingId+"/"+request.stage().name().toLowerCase()+"/"+UUID.randomUUID();
+        String key=storage.keyWithExtension("booking-evidence/"+bookingId+"/"+request.stage().name().toLowerCase()+"/"+UUID.randomUUID(),request.contentType());
         BookingEvidence item=evidence.save(new BookingEvidence(bookingId,providerId,request.stage(),key,filename,request.contentType(),request.sizeBytes()));
         String url=storage.uploadUrl(key,request.contentType());
         audits.save(new AdminAuditRecord(user.getId(),"BOOKING_EVIDENCE_UPLOAD_URL_CREATED","BOOKING_EVIDENCE",item.getId().toString(),null,request.stage().name(),remote));
-        return new UploadUrl(item.getId(),url,600);
+        return new UploadUrl(item.getId(),url,3600);
     }
     @Transactional(readOnly=true) public List<BookingEvidenceView> list(UUID actor,UUID bookingId){
         Booking booking=bookings.findById(bookingId).orElseThrow(()->new NotFoundException("Booking not found."));
