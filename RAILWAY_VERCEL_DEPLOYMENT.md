@@ -19,6 +19,14 @@
 5. Set `JWT_SECRET` to a unique random value, `JWT_ACCESS_TTL=PT15M`, and `CORS_ALLOWED_ORIGINS` to the exact Vercel origin. Add the Cloudinary and Apps Script variables from `.env.production.example`.
 6. Deploy. Generate a Railway public domain for the API. Confirm `/actuator/health` returns `UP` after the database schema has been imported.
 
+### Keep the API warm and monitor availability
+
+The public health endpoint is `https://<railway-api-domain>/actuator/health`. Add it to UptimeRobot as an **HTTP(s)** monitor and set the expected response to HTTP `200`. Use this endpoint instead of `/actuator/health/db` or `/actuator/health/redis`; only the top-level health route is exposed.
+
+For a Railway service with Serverless enabled, an HTTP monitor can help keep it active because successful requests cause the app to send response traffic. UptimeRobot's Free plan checks every five minutes, which is right at Railway's documented five-minute outbound-idle threshold, so it may not reliably prevent sleep. Use a one-minute monitoring interval if the account plan allows it, or disable Railway Serverless for consistently warm service. If Serverless is disabled, keep the UptimeRobot monitor for outage alerts; it does not speed up SQL queries or reduce normal request latency.
+
+In UptimeRobot, create an HTTP(s) monitor with the health URL, choose an alert contact, and save it. Configure Railway's own deployment healthcheck path as `/actuator/health` separately; Railway deployment healthchecks validate a new deployment and do not keep a Serverless service awake.
+
 ### Move the current MySQL data
 
 The production profile uses Hibernate `validate`; it will not create tables. Import the current database schema and data before the first API deployment. From Ubuntu, export the local Compose database with `mysqldump -h 127.0.0.1 -P 3307 -u bashabondhu -p bashabondhu > bashabondhu.sql`. Create a temporary Railway MySQL public TCP connection only for the import, restore the dump with a MySQL client, then turn public access back off. Keep the dump out of Git and remove it from shared folders after import. The local database is unchanged.

@@ -16,6 +16,7 @@ import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.criteria.Predicate;
@@ -30,6 +31,9 @@ import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 
 @Service
 public class AdminService {
@@ -38,22 +42,35 @@ public class AdminService {
     private final ServiceOfferingRepository services;
     private final ServiceCategoryRepository categories;
     private final BookingRepository bookings;
+    private final Executor overviewQueryExecutor;
 
     public AdminService(UserAccountRepository users, AdminAuditRepository audits, ServiceOfferingRepository services,
-                        ServiceCategoryRepository categories, BookingRepository bookings) {
+                        ServiceCategoryRepository categories, BookingRepository bookings,
+                        @Qualifier("adminOverviewQueryExecutor") Executor overviewQueryExecutor) {
         this.users = users;
         this.audits = audits;
         this.services = services;
         this.categories = categories;
         this.bookings = bookings;
+        this.overviewQueryExecutor = overviewQueryExecutor;
     }
 
-    @Transactional(readOnly = true)
     public AdminOverviewView overview() {
+        // These independent aggregate queries previously ran one after another
+        // against a remote production database. Parallel reads reduce the request
+        // to roughly one database round trip while remaining within the Hikari pool.
+        var roleStatusFuture = overviewQuery(users::roleStatusCounts);
+        var registrationFuture = overviewQuery(() -> users.registrationTrend(YearMonth.now(ZoneOffset.UTC)
+                .minusMonths(11).atDay(1).atStartOfDay()));
+        var categoryPopularityFuture = overviewQuery(services::categoryPopularity);
+        var activeCategoriesFuture = overviewQuery(categories::countByActiveTrue);
+        var activeServicesFuture = overviewQuery(services::countByActiveTrue);
+        var bookingStatusFuture = overviewQuery(bookings::statusCounts);
+
         Map<Role, Long> roleCounts = new HashMap<>();
         Map<AccountStatus, Long> accountStatusCounts = new HashMap<>();
         Map<String, Long> roleStatusCounts = new HashMap<>();
-        for (var row : users.roleStatusCounts()) {
+        for (var row : roleStatusFuture.join()) {
             roleCounts.merge(row.getRole(), row.getTotal(), Long::sum);
             accountStatusCounts.merge(row.getStatus(), row.getTotal(), Long::sum);
             roleStatusCounts.put(row.getRole().name() + ":" + row.getStatus().name(), row.getTotal());
@@ -69,10 +86,8 @@ public class AdminService {
                 accountStatusCounts.getOrDefault(AccountStatus.INACTIVE, 0L),
                 accountStatusCounts.getOrDefault(AccountStatus.SUSPENDED, 0L),
                 accountStatusCounts.getOrDefault(AccountStatus.PENDING_VERIFICATION, 0L));
-        var registrationRows = users.registrationTrend(YearMonth.now(ZoneOffset.UTC)
-                .minusMonths(11).atDay(1).atStartOfDay());
         Map<String, Long> registrations = new HashMap<>();
-        registrationRows.forEach(row -> {
+        registrationFuture.join().forEach(row -> {
             int yearMonth = row.getYearMonth().intValue();
             registrations.put(YearMonth.of(yearMonth / 100, yearMonth % 100).toString(), row.getCountValue());
         });
@@ -83,16 +98,16 @@ public class AdminService {
             registrationPoints.add(new AdminOverviewView.ChartPoint(month.format(monthLabel),
                     BigDecimal.valueOf(registrations.getOrDefault(month.toString(), 0L))));
         }
-        List<AdminOverviewView.ChartPoint> categoryPoints = services.categoryPopularity().stream()
+        List<AdminOverviewView.ChartPoint> categoryPoints = categoryPopularityFuture.join().stream()
                 .map(row -> new AdminOverviewView.ChartPoint(row.getLabel(), BigDecimal.valueOf(row.getValue())))
                 .toList();
         var charts = new AdminOverviewView.ChartMetrics(List.of(), List.of(), registrationPoints, categoryPoints,
                 List.of(), List.of(), List.of(), List.of());
-        var platform = new AdminOverviewView.PlatformMetrics(categories.countByActiveTrue(), services.countByActiveTrue(),
+        var platform = new AdminOverviewView.PlatformMetrics(activeCategoriesFuture.join(), activeServicesFuture.join(),
                 null, null, null, null);
         Map<BookingStatus, Long> bookingCounts = new HashMap<>();
         long bookingTotal = 0;
-        for (var row : bookings.statusCounts()) {
+        for (var row : bookingStatusFuture.join()) {
             bookingCounts.put(row.getStatus(), row.getTotal());
             bookingTotal += row.getTotal();
         }
@@ -107,6 +122,10 @@ public class AdminService {
                 bookingMetrics,
                 new AdminOverviewView.FinancialMetrics(null, null, null, null, null, null, null),
                 platform, charts);
+    }
+
+    private <T> CompletableFuture<T> overviewQuery(Supplier<T> query) {
+        return CompletableFuture.supplyAsync(query, overviewQueryExecutor);
     }
 
     private static long count(Map<String, Long> counts, Role role, AccountStatus status) {

@@ -46,7 +46,7 @@ public class RedisCacheConfig implements CachingConfigurer {
                         new GenericJackson2JsonRedisSerializer(redisObjectMapper)));
 
         Map<String, RedisCacheConfiguration> cachePolicies = Map.of(
-                "admin-overview", defaults.entryTtl(Duration.ofSeconds(15)),
+                "admin-overview", defaults.entryTtl(Duration.ofMinutes(1)),
                 "public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(2)),
                 "public-service-catalog", defaults.entryTtl(Duration.ofMinutes(5)),
                 "public-categories", defaults.entryTtl(Duration.ofMinutes(10)),

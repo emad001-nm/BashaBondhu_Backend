@@ -6,6 +6,7 @@
 - Bounded async executor (`@EnableAsync`, 2–4 workers, bounded queue) for suitable future background work. Existing quotation expiry already runs as a scheduled job. Do not move ordinary database reads to `@Async` and expect lower query latency.
 - Redis atomic-window rate limit for login (10 per email/IP per 15 minutes), registration (5 per IP per hour), and password-reset requests (5 per IP per hour; existing per-email cooldown still applies).
 - Production Hikari pool is configurable and defaults to 8 max / 2 idle connections.
+- Admin overview aggregates (users, registrations, services, categories, bookings) now run concurrently on a bounded six-thread pool; the overview cache lasts one minute and write paths evict it where data changes.
 - Catalog service cards now batch booking counts, review summaries, pricing versions, and warranties instead of loading all booking/review rows and querying price/warranty once per service.
 - Existing JPA entities define many composite indexes and paginated admin endpoints. New production indexes must be based on `EXPLAIN` and deployed through a reviewed migration; production `ddl-auto` stays `validate`.
 - Vercel delivers static Vite assets on its CDN; routes are split/lazy-loaded. Service search already debounces text input and several pages memoize derived state.

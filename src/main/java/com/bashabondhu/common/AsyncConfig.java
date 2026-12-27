@@ -19,4 +19,19 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    @Bean(name = "adminOverviewQueryExecutor")
+    TaskExecutor adminOverviewQueryExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        // The overview performs independent read-only aggregates. Run them in
+        // parallel while keeping two connections available for normal requests.
+        executor.setCorePoolSize(6);
+        executor.setMaxPoolSize(6);
+        executor.setQueueCapacity(24);
+        executor.setThreadNamePrefix("bb-overview-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(10);
+        executor.initialize();
+        return executor;
+    }
 }
