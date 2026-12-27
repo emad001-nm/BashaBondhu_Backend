@@ -10,13 +10,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.cache.annotation.Cacheable;
 
 @RestController
 @RequestMapping("/api/v1/locations")
 public class LocationBrowseController {
     private final LocationBrowseService locations;
     public LocationBrowseController(LocationBrowseService locations) { this.locations = locations; }
-    @GetMapping public List<LocationBrowseView> browse(@RequestParam(required = false) UUID parentId,
+    @GetMapping
+    @Cacheable(cacheNames = "public-locations", key = "(#parentId == null ? 'root' : #parentId.toString()) + ':' + (#level == null ? 'all' : #level.name()) + ':' + (#q == null ? '' : #q.toLowerCase())")
+    public List<LocationBrowseView> browse(@RequestParam(required = false) UUID parentId,
             @RequestParam(required = false) LocationLevel level, @RequestParam(required = false) @Size(max = 120) String q) {
         return locations.browse(parentId, level, q);
     }

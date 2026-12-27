@@ -12,6 +12,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.Cacheable;
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -38,6 +39,7 @@ public class CatalogController {
     }
 
     @GetMapping("/catalog")
+    @Cacheable(cacheNames = "public-service-catalog", key = "T(java.util.Arrays).deepToString(#root.args)")
     public Page<CatalogListingView> catalogSearch(
             @RequestParam(required = false) @Size(max = 120) String q,
             @RequestParam(required = false) @Size(max = 120) String category,

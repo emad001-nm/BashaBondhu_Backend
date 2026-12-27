@@ -9,6 +9,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.Cacheable;
 
 import java.util.List;
 import java.util.UUID;
@@ -24,6 +25,7 @@ public class PublicProviderController {
     }
 
     @GetMapping("/featured")
+    @Cacheable(cacheNames = "public-featured-providers", key = "(#locationId == null ? 'all' : #locationId.toString()) + ':' + #limit")
     public List<PublicProviderView> featured(@RequestParam(required = false) UUID locationId,
                                              @RequestParam(defaultValue = "8") @Min(1) @Max(24) int limit) {
         return providers.featured(locationId, limit);
