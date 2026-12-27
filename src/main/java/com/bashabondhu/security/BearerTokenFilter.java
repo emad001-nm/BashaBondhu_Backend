@@ -36,6 +36,36 @@ public class BearerTokenFilter extends OncePerRequestFilter {
     }
 
     @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        String path = request.getServletPath();
+        String method = request.getMethod();
+        if ("POST".equalsIgnoreCase(method)
+                && ("/api/v1/auth/login".equals(path) || "/api/v1/auth/register".equals(path))) {
+            return true;
+        }
+        if (!"GET".equalsIgnoreCase(method)) return false;
+
+        if (path.startsWith("/api/v1/services/")
+                || "/api/v1/services".equals(path)
+                || path.startsWith("/api/v1/categories")
+                || path.startsWith("/api/v1/locations")
+                || "/api/v1/providers/featured".equals(path)
+                || "/api/v1/providers/search".equals(path)
+                || path.startsWith("/api/v1/public/")
+                || path.startsWith("/actuator/health")) {
+            return true;
+        }
+
+        String[] segments = path.split("/");
+        return segments.length == 6
+                && "api".equals(segments[1]) && "v1".equals(segments[2]) && "providers".equals(segments[3])
+                && ("public".equals(segments[5]) || "profile".equals(segments[5]))
+                || segments.length == 7
+                && "api".equals(segments[1]) && "v1".equals(segments[2]) && "providers".equals(segments[3])
+                && "portfolio".equals(segments[5]) && "image".equals(segments[6]);
+    }
+
+    @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");

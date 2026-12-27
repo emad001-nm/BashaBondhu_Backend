@@ -23,6 +23,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ContentDisposition;
@@ -93,6 +94,7 @@ public class AdminBookingController {
     }
 
     @PatchMapping("/{id}/status")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_MANAGE')")
     public BookingView overrideStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody BookingStatusOverrideRequest request,

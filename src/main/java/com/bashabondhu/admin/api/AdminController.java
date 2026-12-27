@@ -15,6 +15,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.CacheEvict;
 import java.util.UUID;
 import java.time.LocalDate;
 import java.time.Instant;
@@ -58,6 +59,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/status")
+    @CacheEvict(cacheNames = "admin-overview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountStatusRequest request,
@@ -66,6 +68,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/access")
+    @CacheEvict(cacheNames = "admin-overview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeAccess(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountAccessRequest request,

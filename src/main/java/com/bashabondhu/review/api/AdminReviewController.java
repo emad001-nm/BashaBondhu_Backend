@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 
 @Validated
 @RestController
@@ -43,6 +44,7 @@ public class AdminReviewController {
     public Detail detail(@PathVariable UUID id) { return reviews.detail(id); }
 
     @PatchMapping("/{id}/decision")
+    @CacheEvict(cacheNames = {"public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public View moderateReview(@AuthenticationPrincipal UUID actor, @PathVariable UUID id,
             @Valid @RequestBody ReviewDecision request, jakarta.servlet.http.HttpServletRequest http) {
         return reviews.moderateReview(actor, id, request, http.getRemoteAddr());

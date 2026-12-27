@@ -18,12 +18,14 @@ public class LocationBrowseController {
     private final LocationBrowseService locations;
     public LocationBrowseController(LocationBrowseService locations) { this.locations = locations; }
     @GetMapping
-    @Cacheable(cacheNames = "public-locations", key = "(#parentId == null ? 'root' : #parentId.toString()) + ':' + (#level == null ? 'all' : #level.name()) + ':' + (#q == null ? '' : #q.toLowerCase())")
+    @Cacheable(cacheNames = "public-locations", key = "(#parentId == null ? 'root' : #parentId.toString()) + ':' + (#level == null ? 'all' : #level.name())", condition = "#q == null or #q.trim().isEmpty()")
     public List<LocationBrowseView> browse(@RequestParam(required = false) UUID parentId,
             @RequestParam(required = false) LocationLevel level, @RequestParam(required = false) @Size(max = 120) String q) {
         return locations.browse(parentId, level, q);
     }
-    @GetMapping("/{locationId}/path") public List<LocationBrowseView> path(@PathVariable UUID locationId) {
+    @GetMapping("/{locationId}/path")
+    @Cacheable(cacheNames = "public-location-path", key = "#locationId")
+    public List<LocationBrowseView> path(@PathVariable UUID locationId) {
         return locations.path(locationId);
     }
 }

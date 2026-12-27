@@ -48,11 +48,13 @@ public class PublicProviderController {
     }
 
     @GetMapping("/{id}/public")
+    @Cacheable(cacheNames = "public-provider-card", key = "#id")
     public PublicProviderView publicProfile(@PathVariable UUID id) {
         return providers.publicProfile(id);
     }
 
     @GetMapping("/{id}/profile")
+    @Cacheable(cacheNames = "public-provider-profile", key = "#id")
     public ProviderPublicProfileView fullPublicProfile(@PathVariable UUID id) {
         return providers.fullPublicProfile(id);
     }

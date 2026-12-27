@@ -15,6 +15,22 @@ import jakarta.persistence.LockModeType;
 import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpecificationExecutor<Booking> {
+    interface ServiceBookingCount {
+        UUID getServiceId();
+        Long getBookingCount();
+    }
+
+    interface StatusCount {
+        BookingStatus getStatus();
+        Long getTotal();
+    }
+
+    @Query("select b.status as status, count(b) as total from Booking b group by b.status")
+    List<StatusCount> statusCounts();
+
+    @Query("select b.serviceId as serviceId, count(b) as bookingCount from Booking b where b.status not in :excluded group by b.serviceId")
+    List<ServiceBookingCount> countServiceBookings(@Param("excluded") Collection<BookingStatus> excluded);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")
     Optional<Booking> findByIdForUpdate(@Param("id") UUID id);

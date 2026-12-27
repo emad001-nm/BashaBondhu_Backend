@@ -32,7 +32,9 @@ public class CatalogImageStorage {
             options.put("overwrite", false);
             Object result = cloudinary.uploader().upload(bytes, options).get("secure_url");
             if (!(result instanceof String url) || url.isBlank()) throw new IllegalStateException("Cloudinary returned no image URL.");
-            return url;
+            // Cloudinary applies this transformation at its CDN edge and keeps
+            // the stored original unchanged for future layouts/devices.
+            return url.replace("/image/upload/", "/image/upload/f_auto,q_auto,w_1600,c_limit/");
         } catch (Exception exception) {
             throw new ConflictException("Category image could not be stored in Cloudinary.");
         }

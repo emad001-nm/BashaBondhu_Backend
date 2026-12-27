@@ -2,12 +2,15 @@ package com.bashabondhu.auth.api;
 
 import com.bashabondhu.auth.application.AuthService;
 import com.bashabondhu.auth.application.PasswordResetService;
+import com.bashabondhu.auth.application.AuthRateLimitService;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 import java.util.UUID;
+import java.time.Duration;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -17,18 +20,29 @@ import jakarta.validation.constraints.Size;
 public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordReset;
+    private final AuthRateLimitService rateLimits;
 
-    public AuthController(AuthService authService, PasswordResetService passwordReset) { this.authService = authService; this.passwordReset = passwordReset; }
+    public AuthController(AuthService authService, PasswordResetService passwordReset, AuthRateLimitService rateLimits) {
+        this.authService = authService; this.passwordReset = passwordReset; this.rateLimits = rateLimits;
+    }
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    public AuthResponse register(@Valid @RequestBody RegisterRequest request) { return authService.register(request); }
+    @CacheEvict(cacheNames = "admin-overview")
+    public AuthResponse register(@Valid @RequestBody RegisterRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.check("register", http.getRemoteAddr(), 5, Duration.ofHours(1));
+        return authService.register(request);
+    }
 
     @PostMapping("/login")
-    public AuthResponse login(@Valid @RequestBody LoginRequest request) { return authService.login(request); }
+    public AuthResponse login(@Valid @RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.check("login", http.getRemoteAddr() + ":" + request.email(), 10, Duration.ofMinutes(15));
+        return authService.login(request);
+    }
 
     @PostMapping("/password-reset/request")
-    public Message passwordResetRequest(@Valid @RequestBody PasswordResetRequest request) {
+    public Message passwordResetRequest(@Valid @RequestBody PasswordResetRequest request, jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.check("password-reset", http.getRemoteAddr(), 5, Duration.ofHours(1));
         return new Message(passwordReset.request(request.email()));
     }
 

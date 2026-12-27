@@ -1,6 +1,15 @@
 package com.bashabondhu.common;
 
 import java.time.Duration;
+import java.util.Map;
+import com.fasterxml.jackson.annotation.JsonTypeInfo;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.cache.Cache;
+import org.springframework.cache.annotation.CachingConfigurer;
+import org.springframework.cache.interceptor.CacheErrorHandler;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
@@ -10,14 +19,86 @@ import org.springframework.data.redis.serializer.GenericJackson2JsonRedisSeriali
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 
 @Configuration
-public class RedisCacheConfig {
+public class RedisCacheConfig implements CachingConfigurer {
+    private static final Logger log = LoggerFactory.getLogger(RedisCacheConfig.class);
+
     @Bean
-    RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory) {
+    RedisCacheManager cacheManager(RedisConnectionFactory connectionFactory, ObjectMapper applicationObjectMapper) {
+        ObjectMapper redisObjectMapper = applicationObjectMapper.copy();
+        redisObjectMapper.findAndRegisterModules();
+        redisObjectMapper.activateDefaultTyping(
+                BasicPolymorphicTypeValidator.builder()
+                        .allowIfSubType("com.bashabondhu.")
+                        .allowIfSubType("java.util.")
+                        .allowIfSubType("java.time.")
+                        .allowIfSubType("java.lang.")
+                        .build(),
+                ObjectMapper.DefaultTyping.NON_FINAL,
+                JsonTypeInfo.As.PROPERTY);
+
         RedisCacheConfiguration defaults = RedisCacheConfiguration.defaultCacheConfig()
-                .entryTtl(Duration.ofSeconds(45))
+                .entryTtl(Duration.ofSeconds(30))
                 .disableCachingNullValues()
+                // Cache values have changed across deployments. A versioned prefix
+                // keeps old Redis payloads from being deserialized by the new build.
+                .computePrefixWith(cacheName -> "bashabondhu:v2:" + cacheName + "::")
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
-                        new GenericJackson2JsonRedisSerializer()));
-        return RedisCacheManager.builder(connectionFactory).cacheDefaults(defaults).build();
+                        new GenericJackson2JsonRedisSerializer(redisObjectMapper)));
+
+        Map<String, RedisCacheConfiguration> cachePolicies = Map.of(
+                "admin-overview", defaults.entryTtl(Duration.ofSeconds(15)),
+                "public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(2)),
+                "public-service-catalog", defaults.entryTtl(Duration.ofMinutes(5)),
+                "public-categories", defaults.entryTtl(Duration.ofMinutes(10)),
+                "public-locations", defaults.entryTtl(Duration.ofMinutes(30)),
+                "public-location-path", defaults.entryTtl(Duration.ofMinutes(30)),
+                "public-featured-providers", defaults.entryTtl(Duration.ofMinutes(1)),
+                "public-provider-card", defaults.entryTtl(Duration.ofMinutes(1)),
+                "public-provider-profile", defaults.entryTtl(Duration.ofMinutes(1)));
+
+        return RedisCacheManager.builder(connectionFactory)
+                .cacheDefaults(defaults)
+                .withInitialCacheConfigurations(cachePolicies)
+                .build();
+    }
+
+    /** Redis is an acceleration layer; a cache outage must not take down read APIs. */
+    @Bean
+    CacheErrorHandler cacheErrorHandler() {
+        return new CacheErrorHandler() {
+            @Override
+            public void handleCacheGetError(RuntimeException exception, Cache cache, Object key) {
+                log.warn("Cache read failed for {}. Removing the stale entry and loading the source data: {}",
+                        cache.getName(), exception.getClass().getSimpleName());
+                // A deserialization failure is usually one stale value. Evict it so
+                // the next request can populate a clean entry instead of repeating it.
+                try {
+                    cache.evict(key);
+                } catch (RuntimeException evictionException) {
+                    log.warn("Could not evict the failed cache entry from {}: {}",
+                            cache.getName(), evictionException.getClass().getSimpleName());
+                }
+            }
+
+            @Override
+            public void handleCachePutError(RuntimeException exception, Cache cache, Object key, Object value) {
+                log.warn("Cache write failed for {}. Returning the database result.", cache.getName(), exception);
+            }
+
+            @Override
+            public void handleCacheEvictError(RuntimeException exception, Cache cache, Object key) {
+                log.warn("Cache eviction failed for {}.", cache.getName(), exception);
+            }
+
+            @Override
+            public void handleCacheClearError(RuntimeException exception, Cache cache) {
+                log.warn("Cache clear failed for {}.", cache.getName(), exception);
+            }
+        };
+    }
+
+    @Override
+    public CacheErrorHandler errorHandler() {
+        return cacheErrorHandler();
     }
 }

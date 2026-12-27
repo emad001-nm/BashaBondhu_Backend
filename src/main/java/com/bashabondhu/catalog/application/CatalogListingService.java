@@ -125,16 +125,33 @@ public class CatalogListingService {
             availableProvidersCount = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
         }
 
-        // Aggregate real booking counts and published review ratings per service
+        LocalDate today = LocalDate.now();
+        List<ServiceOffering> activeServices = services.findByActiveTrue(Pageable.unpaged()).getContent();
+        List<UUID> activeServiceIds = activeServices.stream().map(ServiceOffering::getId).toList();
+
+        // Read popularity, review summaries, current prices and warranties in
+        // batches. Avoid loading every booking/review and issuing several
+        // additional SQL queries for each service card.
         Map<UUID, Long> bookingCounts = new HashMap<>();
-        for (Booking b : bookings.findAll()) {
-            if (!EXCLUDED_POPULARITY_STATUSES.contains(b.getStatus())) {
-                bookingCounts.merge(b.getServiceId(), 1L, Long::sum);
+        bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES)
+                .forEach(row -> bookingCounts.put(row.getServiceId(), row.getBookingCount()));
+        Map<UUID, CustomerReviewRepository.ServiceReviewSummary> reviewsByService = new HashMap<>();
+        reviews.summarizeByService(ReviewVisibility.PUBLISHED)
+                .forEach(row -> reviewsByService.put(row.getServiceId(), row));
+        Map<UUID, BigDecimal> currentPrices = new HashMap<>();
+        for (var version : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(activeServiceIds)) {
+            if (!version.getEffectiveFrom().isAfter(today)) {
+                currentPrices.putIfAbsent(version.getServiceId(),
+                        version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
             }
         }
-        Map<UUID, List<CustomerReview>> reviewsByService = reviews.findAll().stream()
-                .filter(r -> r.getVisibility() == ReviewVisibility.PUBLISHED)
-                .collect(Collectors.groupingBy(CustomerReview::getServiceId));
+        Map<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy> warrantyByService = new HashMap<>();
+        for (var policy : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(activeServiceIds, today)) {
+            var current = warrantyByService.get(policy.getServiceId());
+            if (current == null || policy.getEffectiveFrom().isAfter(current.getEffectiveFrom())) {
+                warrantyByService.put(policy.getServiceId(), policy);
+            }
+        }
 
         // Build allowed slug filter for category / subcategory
         String normSub = normalize(subcategorySlug);
@@ -156,11 +173,10 @@ public class CatalogListingService {
         }
 
         String term = normalize(query);
-        LocalDate today = LocalDate.now();
         boolean bookable = locationId != null && locationActiveAndCovered;
 
         List<CatalogListingView> all = new ArrayList<>();
-        for (ServiceOffering svc : services.findByActiveTrue(Pageable.unpaged()).getContent()) {
+        for (ServiceOffering svc : activeServices) {
             String svcSlug = svc.getCategorySlug().toLowerCase(Locale.ROOT);
             if (allowedSlugs != null && !allowedSlugs.contains(svcSlug)) continue;
 
@@ -176,10 +192,7 @@ public class CatalogListingService {
 
             if (availableOnly && locationId != null && !locationActiveAndCovered) continue;
 
-            BigDecimal effectivePrice = pricingVersions
-                    .findTopByServiceIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(svc.getId(), today)
-                    .map(v -> v.getStartingPrice() == null ? v.getDefaultPrice() : v.getStartingPrice())
-                    .orElse(svc.getStartingPrice());
+            BigDecimal effectivePrice = currentPrices.getOrDefault(svc.getId(), svc.getStartingPrice());
             if (svc.getPricingMethod() == PricingMethod.QUOTATION_REQUIRED
                     || svc.getPricingMethod() == PricingMethod.INSPECTION_REQUIRED) {
                 effectivePrice = null;
@@ -188,12 +201,12 @@ public class CatalogListingService {
             if (minPrice != null && (effectivePrice == null || effectivePrice.compareTo(minPrice) < 0)) continue;
             if (maxPrice != null && (effectivePrice == null || effectivePrice.compareTo(maxPrice) > 0)) continue;
 
-            List<CustomerReview> svcReviews = reviewsByService.getOrDefault(svc.getId(), List.of());
-            Double avgRating = svcReviews.isEmpty() ? null :
-                    Math.round(svcReviews.stream().mapToInt(CustomerReview::getRating).average().orElse(0.0) * 10.0) / 10.0;
+            var svcReviews = reviewsByService.get(svc.getId());
+            Double avgRating = svcReviews == null ? null :
+                    Math.round(svcReviews.getAverageRating() * 10.0) / 10.0;
             if (minRating != null && (avgRating == null || avgRating < minRating)) continue;
 
-            var warranty = warrantyPolicies.findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(svc.getId(), today).orElse(null);
+            var warranty = warrantyByService.get(svc.getId());
             String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
                     ? cat.getImageUrl()
                     : (parent != null ? parent.getImageUrl() : null);
@@ -222,7 +235,7 @@ public class CatalogListingService {
                     warranty == null ? null : warranty.getDurationDays(),
                     warranty == null ? null : warranty.getTerms(),
                     avgRating,
-                    svcReviews.size(),
+                    svcReviews == null ? 0L : svcReviews.getReviewCount(),
                     bookingCounts.getOrDefault(svc.getId(), 0L),
                     coverageStatus,
                     availableProvidersCount,

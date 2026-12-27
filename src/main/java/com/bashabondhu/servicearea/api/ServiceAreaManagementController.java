@@ -19,6 +19,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.cache.annotation.CacheEvict;
 
 @Validated
 @RestController
@@ -42,6 +43,7 @@ public class ServiceAreaManagementController {
     }
 
     @PutMapping("/{locationId}")
+    @CacheEvict(cacheNames = {"public-locations", "public-location-path", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ServiceAreaView configure(@AuthenticationPrincipal UUID actorId, @PathVariable UUID locationId,
             @Valid @RequestBody ServiceAreaCoverageRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {
         return serviceAreas.configure(actorId, locationId, request, httpRequest.getRemoteAddr());
@@ -57,6 +59,7 @@ public class ServiceAreaManagementController {
     }
 
     @PatchMapping("/{locationId}/providers/{providerId}")
+    @CacheEvict(cacheNames = {"public-locations", "public-location-path", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderAreaAvailabilityView setProviderAvailability(@AuthenticationPrincipal UUID actorId,
             @PathVariable UUID locationId, @PathVariable UUID providerId,
             @Valid @RequestBody ProviderAvailabilityRequest request,

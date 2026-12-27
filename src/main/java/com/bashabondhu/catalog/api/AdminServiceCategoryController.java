@@ -9,6 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.web.multipart.MultipartFile;
 import java.io.IOException;
 import java.util.List;
@@ -36,6 +37,7 @@ public class AdminServiceCategoryController {
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED)
+    @CacheEvict(cacheNames = {"admin-overview", "public-categories", "public-service-catalog", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_CREATE')")
     public ServiceCategoryView create(@AuthenticationPrincipal UUID actorId,
             @Valid @RequestBody ServiceCategoryRequest request, jakarta.servlet.http.HttpServletRequest http) {
@@ -43,6 +45,7 @@ public class AdminServiceCategoryController {
     }
 
     @PutMapping("/{id}")
+    @CacheEvict(cacheNames = {"admin-overview", "public-categories", "public-service-catalog", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ServiceCategoryView update(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody ServiceCategoryRequest request, jakarta.servlet.http.HttpServletRequest http) {
@@ -50,6 +53,7 @@ public class AdminServiceCategoryController {
     }
 
     @PatchMapping("/{id}/status")
+    @CacheEvict(cacheNames = {"admin-overview", "public-categories", "public-service-catalog", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_SERVICE_UPDATE')")
     public ServiceCategoryView status(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody CategoryStatusRequest request, jakarta.servlet.http.HttpServletRequest http) {

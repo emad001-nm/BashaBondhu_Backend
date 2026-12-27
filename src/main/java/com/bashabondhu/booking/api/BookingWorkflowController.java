@@ -20,6 +20,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.cache.annotation.CacheEvict;
 
 @RestController
 @RequestMapping("/api/v1/bookings")
@@ -33,6 +34,7 @@ public class BookingWorkflowController {
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('CUSTOMER')")
+    @CacheEvict(cacheNames = "admin-overview")
     public BookingView create(@AuthenticationPrincipal UUID customerId, @Valid @RequestBody CreateBookingRequest request) {
         return workflow.create(customerId, request);
     }
@@ -71,6 +73,7 @@ public class BookingWorkflowController {
         return jobUpdates.decide(customerId, id, updateId, request, http.getRemoteAddr());
     }
     @PatchMapping("/{id}/status") @PreAuthorize("hasAnyRole('CUSTOMER','PROVIDER')")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public BookingView transition(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody BookingTransitionRequest request) {
         return workflow.transition(actorId, id, request);

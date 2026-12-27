@@ -9,6 +9,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import java.util.UUID;
@@ -25,6 +26,7 @@ public class AdminProviderVerificationController {
     }
 
     @PatchMapping("/{providerId}/decision")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderAccountView decide(@AuthenticationPrincipal UUID actorId, @PathVariable UUID providerId,
             @Valid @RequestBody ProviderVerificationDecisionRequest request,
             jakarta.servlet.http.HttpServletRequest httpRequest) {

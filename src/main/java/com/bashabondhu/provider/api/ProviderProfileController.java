@@ -5,6 +5,7 @@ import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 
 import java.util.UUID;
 
@@ -24,6 +25,7 @@ public class ProviderProfileController {
     }
 
     @PutMapping
+    @CacheEvict(cacheNames = {"public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderPublicProfileView update(@AuthenticationPrincipal UUID providerId,
                                             @Valid @RequestBody UpdateProviderProfileRequest request) {
         return providers.updateOwnProfile(providerId, request);

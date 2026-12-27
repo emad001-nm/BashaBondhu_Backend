@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.cache.annotation.CacheEvict;
 
 @RestController
 @RequestMapping("/api/v1/provider/service-areas")
@@ -16,7 +17,9 @@ public class ProviderServiceAreaController {
     private final ProviderServiceAreaService serviceAreas;
     public ProviderServiceAreaController(ProviderServiceAreaService serviceAreas) { this.serviceAreas = serviceAreas; }
     @GetMapping public List<ProviderServiceAreaView> mine(@AuthenticationPrincipal UUID providerId) { return serviceAreas.mine(providerId); }
-    @PutMapping public List<ProviderServiceAreaView> update(@AuthenticationPrincipal UUID providerId,
+    @PutMapping
+    @CacheEvict(cacheNames = {"public-locations", "public-location-path", "public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    public List<ProviderServiceAreaView> update(@AuthenticationPrincipal UUID providerId,
             @Valid @RequestBody ProviderServiceAreasRequest request, HttpServletRequest http) {
         return serviceAreas.update(providerId, request, http.getRemoteAddr());
     }

@@ -50,21 +50,31 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public AdminOverviewView overview() {
+        Map<Role, Long> roleCounts = new HashMap<>();
+        Map<AccountStatus, Long> accountStatusCounts = new HashMap<>();
+        Map<String, Long> roleStatusCounts = new HashMap<>();
+        for (var row : users.roleStatusCounts()) {
+            roleCounts.merge(row.getRole(), row.getTotal(), Long::sum);
+            accountStatusCounts.merge(row.getStatus(), row.getTotal(), Long::sum);
+            roleStatusCounts.put(row.getRole().name() + ":" + row.getStatus().name(), row.getTotal());
+        }
         var metrics = new AdminOverviewView.UserMetrics(
-                users.countByRole(Role.CUSTOMER), users.countByRole(Role.PROVIDER),
-                users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE),
-                users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.PENDING_VERIFICATION),
-                users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.SUSPENDED),
-                users.countByRole(Role.SERVICE_MANAGER), users.countByRole(Role.REGIONAL_OPERATOR),
-                users.countByRole(Role.SUPPORT_AGENT), users.countByStatus(AccountStatus.ACTIVE),
-                users.countByStatus(AccountStatus.INACTIVE), users.countByStatus(AccountStatus.SUSPENDED),
-                users.countByStatus(AccountStatus.PENDING_VERIFICATION));
+                roleCounts.getOrDefault(Role.CUSTOMER, 0L), roleCounts.getOrDefault(Role.PROVIDER, 0L),
+                count(roleStatusCounts, Role.PROVIDER, AccountStatus.ACTIVE),
+                count(roleStatusCounts, Role.PROVIDER, AccountStatus.PENDING_VERIFICATION),
+                count(roleStatusCounts, Role.PROVIDER, AccountStatus.SUSPENDED),
+                roleCounts.getOrDefault(Role.SERVICE_MANAGER, 0L), roleCounts.getOrDefault(Role.REGIONAL_OPERATOR, 0L),
+                roleCounts.getOrDefault(Role.SUPPORT_AGENT, 0L),
+                accountStatusCounts.getOrDefault(AccountStatus.ACTIVE, 0L),
+                accountStatusCounts.getOrDefault(AccountStatus.INACTIVE, 0L),
+                accountStatusCounts.getOrDefault(AccountStatus.SUSPENDED, 0L),
+                accountStatusCounts.getOrDefault(AccountStatus.PENDING_VERIFICATION, 0L));
         var registrationRows = users.registrationTrend(YearMonth.now(ZoneOffset.UTC)
                 .minusMonths(11).atDay(1).atStartOfDay());
         Map<String, Long> registrations = new HashMap<>();
         registrationRows.forEach(row -> {
             int yearMonth = row.getYearMonth().intValue();
-            registrations.put(YearMonth.of(yearMonth / 100, yearMonth % 100).toString(), row.getValue());
+            registrations.put(YearMonth.of(yearMonth / 100, yearMonth % 100).toString(), row.getCountValue());
         });
         List<AdminOverviewView.ChartPoint> registrationPoints = new ArrayList<>();
         DateTimeFormatter monthLabel = DateTimeFormatter.ofPattern("MMM yy");
@@ -80,14 +90,27 @@ public class AdminService {
                 List.of(), List.of(), List.of(), List.of());
         var platform = new AdminOverviewView.PlatformMetrics(categories.countByActiveTrue(), services.countByActiveTrue(),
                 null, null, null, null);
-        var bookingMetrics = new AdminOverviewView.BookingMetrics(bookings.count(),
-                bookings.countByStatus(BookingStatus.PENDING), bookings.countByStatus(BookingStatus.CONFIRMED),
-                bookings.countByStatus(BookingStatus.ACTIVE), bookings.countByStatus(BookingStatus.COMPLETED),
-                bookings.countByStatus(BookingStatus.CANCELLED), bookings.countByStatus(BookingStatus.DISPUTED));
+        Map<BookingStatus, Long> bookingCounts = new HashMap<>();
+        long bookingTotal = 0;
+        for (var row : bookings.statusCounts()) {
+            bookingCounts.put(row.getStatus(), row.getTotal());
+            bookingTotal += row.getTotal();
+        }
+        var bookingMetrics = new AdminOverviewView.BookingMetrics(bookingTotal,
+                bookingCounts.getOrDefault(BookingStatus.PENDING, 0L),
+                bookingCounts.getOrDefault(BookingStatus.CONFIRMED, 0L),
+                bookingCounts.getOrDefault(BookingStatus.ACTIVE, 0L),
+                bookingCounts.getOrDefault(BookingStatus.COMPLETED, 0L),
+                bookingCounts.getOrDefault(BookingStatus.CANCELLED, 0L),
+                bookingCounts.getOrDefault(BookingStatus.DISPUTED, 0L));
         return new AdminOverviewView(metrics,
                 bookingMetrics,
                 new AdminOverviewView.FinancialMetrics(null, null, null, null, null, null, null),
                 platform, charts);
+    }
+
+    private static long count(Map<String, Long> counts, Role role, AccountStatus status) {
+        return counts.getOrDefault(role.name() + ":" + status.name(), 0L);
     }
 
     @Transactional(readOnly = true)
