@@ -2,19 +2,19 @@
 
 ## 1. Prepare Railway
 
-1. Create a Railway project and add a **MySQL** service and a **Redis** service.
+1. Create a Railway project and add a **MySQL** service. Redis can be the Upstash database below; do not add a second Redis service unless you intend to use that instead.
 2. Add the backend GitHub repository as a service. Select the backend repository root; its root `Dockerfile` builds the Spring Boot API.
 3. In the API service Variables, set `SPRING_PROFILES_ACTIVE=prod`.
-4. Add database references. If the Railway database service names are `MySQL` and `Redis`, use:
+4. Add the MySQL references and the Upstash TCP/TLS URL. In Upstash, use the TCP connection password (not the REST token), and put the password directly in Railway Variables. Never commit the real password:
 
    ```text
    DB_URL=jdbc:mysql://${{MySQL.MYSQLHOST}}:${{MySQL.MYSQLPORT}}/${{MySQL.MYSQLDATABASE}}?sslMode=REQUIRED&serverTimezone=UTC&characterEncoding=UTF-8
    DB_USERNAME=${{MySQL.MYSQLUSER}}
    DB_PASSWORD=${{MySQL.MYSQLPASSWORD}}
-   REDIS_URL=${{Redis.REDIS_URL}}
+   REDIS_URL=rediss://default:<UPSTASH_REDIS_PASSWORD>@innocent-flamingo-264377.upstash.io:6379
    ```
 
-   Change the reference names if you name the Railway services differently. Keep the database private to the Railway project.
+   Keep MySQL private to the Railway project. Upstash is external, so its TLS URL is used for Redis.
 
 5. Set `JWT_SECRET` to a unique random value, `JWT_ACCESS_TTL=PT15M`, and `CORS_ALLOWED_ORIGINS` to the exact Vercel origin. Add the Cloudinary and Apps Script variables from `.env.production.example`.
 6. Deploy. Generate a Railway public domain for the API. Confirm `/actuator/health` returns `UP` after the database schema has been imported.
