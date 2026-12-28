@@ -9,6 +9,7 @@ import com.bashabondhu.catalog.persistence.ServiceCategoryRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +26,7 @@ public class ServiceCategoryManagementService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "admin-service-categories", key = "#activeOnly")
     public List<ServiceCategoryView> list(boolean activeOnly) {
         return (activeOnly ? categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc()
                 : categories.findAllByOrderByParentIdAscDisplayOrderAscNameAsc()).stream().map(this::view).toList();

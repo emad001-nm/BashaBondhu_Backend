@@ -1,6 +1,7 @@
 package com.bashabondhu.security;
 
 import com.bashabondhu.auth.domain.UserAccount;
+import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
 import com.bashabondhu.access.domain.AccessPermission;
 import com.bashabondhu.access.persistence.UserAccessRoleRepository;
@@ -76,11 +77,13 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                 if (user != null && user.isActive()) {
                     var authorities = new java.util.LinkedHashSet<SimpleGrantedAuthority>();
                     authorities.add(new SimpleGrantedAuthority("ROLE_" + user.getRole().name()));
-                    if (user.getRole().name().equals("ADMIN")) {
+                    if (user.getRole() == Role.ADMIN) {
                         for (AccessPermission permission : AccessPermission.values()) authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name()));
+                    } else {
+                        accessRoles.findPermissionsByUserId(user.getId())
+                                .forEach(permission -> authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name())));
                     }
-                    accessRoles.findPermissionsByUserId(user.getId()).forEach(permission -> authorities.add(new SimpleGrantedAuthority("PERM_" + permission.name())));
-                    managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> {
+                    if (user.getRole() == Role.SERVICE_MANAGER) managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> {
                         String mapped = switch (permission) {
                             case BOOKINGS_VIEW -> "BOOKING_VIEW";
                             case BOOKINGS_MANAGE -> "BOOKING_MANAGE";

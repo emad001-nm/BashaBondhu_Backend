@@ -94,9 +94,12 @@ public class AuthService {
 
     private AuthResponse.AccountView accountView(UserAccount user) {
         var permissions = new java.util.LinkedHashSet<String>();
-        accessRoles.findPermissionsByUserId(user.getId()).forEach(permission -> permissions.add(permission.name()));
-        if (user.getRole() == Role.ADMIN) for (AccessPermission permission : AccessPermission.values()) permissions.add(permission.name());
-        managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> permissions.add(switch (permission) {
+        if (user.getRole() == Role.ADMIN) {
+            for (AccessPermission permission : AccessPermission.values()) permissions.add(permission.name());
+        } else {
+            accessRoles.findPermissionsByUserId(user.getId()).forEach(permission -> permissions.add(permission.name()));
+        }
+        if (user.getRole() == Role.SERVICE_MANAGER) managerProfiles.findById(user.getId()).ifPresent(profile -> profile.getPermissions().forEach(permission -> permissions.add(switch (permission) {
             case BOOKINGS_VIEW -> "BOOKING_VIEW";
             case BOOKINGS_MANAGE -> "BOOKING_MANAGE";
             case BOOKING_ESCALATE -> "MANAGER_BOOKING_ESCALATE";

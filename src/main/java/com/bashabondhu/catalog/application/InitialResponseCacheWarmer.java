@@ -18,13 +18,16 @@ public class InitialResponseCacheWarmer implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(InitialResponseCacheWarmer.class);
     private final CatalogListingService catalog;
     private final ServiceManagementService serviceManagement;
+    private final ServiceCategoryManagementService serviceCategories;
     private final AdminService admin;
 
     public InitialResponseCacheWarmer(CatalogListingService catalog,
                                       ServiceManagementService serviceManagement,
+                                      ServiceCategoryManagementService serviceCategories,
                                       AdminService admin) {
         this.catalog = catalog;
         this.serviceManagement = serviceManagement;
+        this.serviceCategories = serviceCategories;
         this.admin = admin;
     }
 
@@ -34,6 +37,7 @@ public class InitialResponseCacheWarmer implements ApplicationRunner {
                 null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12)));
         warm("admin service list", () -> serviceManagement.list(null, null, null,
                 PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "name"))));
+        warm("admin service categories", () -> serviceCategories.list(false));
         warm("admin overview", admin::overview);
     }
 
