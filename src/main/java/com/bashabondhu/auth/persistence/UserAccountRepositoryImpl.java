@@ -29,6 +29,16 @@ public class UserAccountRepositoryImpl implements UserAccountRepositoryCustom {
     }
 
     @Override
+    public Set<UUID> findIdsByRoleAndStatus(Role role, AccountStatus status) {
+        Query query = new Query(Criteria.where("role").is(role).and("status").is(status));
+        query.fields().include("_id");
+        return mongo.find(query, UserAccount.class).stream()
+                .map(UserAccount::getId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+    }
+
+    @Override
     public List<RoleStatusCountRow> aggregateRoleStatusCounts() {
         Aggregation agg = Aggregation.newAggregation(
                 Aggregation.group("role", "status").count().as("total"));

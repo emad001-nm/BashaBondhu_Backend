@@ -49,8 +49,12 @@ public class BookingRepositoryImpl implements BookingRepositoryCustom {
 
     @Override
     public List<BookingRepository.ServiceBookingCount> countServiceBookings(Collection<BookingStatus> excluded) {
+        List<BookingStatus> included = Arrays.stream(BookingStatus.values())
+                .filter(status -> excluded == null || !excluded.contains(status))
+                .toList();
+        if (included.isEmpty()) return List.of();
         Aggregation agg = Aggregation.newAggregation(
-                Aggregation.match(Criteria.where("status").nin(excluded)),
+                Aggregation.match(Criteria.where("status").in(included)),
                 Aggregation.group("service_id").count().as("bookingCount"));
         List<Document> docs = mongo.aggregate(agg, Booking.class, Document.class).getMappedResults();
         List<BookingRepository.ServiceBookingCount> out = new ArrayList<>(docs.size());

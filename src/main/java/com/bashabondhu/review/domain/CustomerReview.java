@@ -15,6 +15,7 @@ import java.util.UUID;
         @CompoundIndex(name = "ix_review_provider_created", def = "{'provider_id': 1, 'created_at': -1}"),
         @CompoundIndex(name = "ix_review_customer_created", def = "{'customer_id': 1, 'created_at': -1}"),
         @CompoundIndex(name = "ix_review_visibility_created", def = "{'visibility': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "ix_review_visibility_service", def = "{'visibility': 1, 'service_id': 1}"),
         @CompoundIndex(name = "ix_review_service_visibility_created", def = "{'service_id': 1, 'visibility': 1, 'created_at': -1}"),
         @CompoundIndex(name = "ix_review_provider_visibility_rating", def = "{'provider_id': 1, 'visibility': 1, 'rating': 1}")
 })

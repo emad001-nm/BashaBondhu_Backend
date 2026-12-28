@@ -18,4 +18,5 @@ public interface UserAccountRepositoryCustom {
     List<MonthlyRegistrationRow> aggregateRegistrationTrend(Instant fromDate);
     Page<UserAccount> search(String query, Role role, AccountStatus status, Pageable pageable);
     Set<UUID> findMatchingIds(Role role, String query, int limit);
+    Set<UUID> findIdsByRoleAndStatus(Role role, AccountStatus status);
 }

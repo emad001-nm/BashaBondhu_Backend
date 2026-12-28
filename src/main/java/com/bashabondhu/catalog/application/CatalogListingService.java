@@ -121,8 +121,7 @@ public class CatalogListingService {
                 coverageStatus = resolved.name();
                 locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
                 Set<UUID> subtree = collectSubtree(selected.getId(), activeLocs);
-                Set<UUID> activeProviderIds = users.findByRoleAndStatusOrderByFullNameAsc(Role.PROVIDER, AccountStatus.ACTIVE)
-                        .stream().map(u -> u.getId()).collect(Collectors.toSet());
+                Set<UUID> activeProviderIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
                 availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
                         .filter(a -> activeProviderIds.contains(a.getProviderId()))
                         .map(ProviderAreaAvailability::getProviderId)
