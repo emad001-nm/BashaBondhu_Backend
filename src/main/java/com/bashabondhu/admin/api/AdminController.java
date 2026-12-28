@@ -14,7 +14,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.CacheEvict;
 import java.util.UUID;
 import java.time.LocalDate;
@@ -32,7 +31,6 @@ public class AdminController {
     public AdminController(AdminService admin) { this.admin = admin; }
 
     @GetMapping("/overview")
-    @Cacheable(cacheNames = "admin-overview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_REPORT_VIEW')")
     public AdminOverviewView overview() { return admin.overview(); }
 

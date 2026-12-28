@@ -46,7 +46,10 @@ public class RedisCacheConfig implements CachingConfigurer {
                         new GenericJackson2JsonRedisSerializer(redisObjectMapper)));
 
         Map<String, RedisCacheConfiguration> cachePolicies = Map.of(
-                "admin-overview", defaults.entryTtl(Duration.ofMinutes(1)),
+                // These admin views are explicitly evicted by their write paths;
+                // a longer fallback TTL avoids repeating cold aggregate reads.
+                "admin-overview", defaults.entryTtl(Duration.ofMinutes(5)),
+                "admin-service-list", defaults.entryTtl(Duration.ofMinutes(5)),
                 "public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(2)),
                 // Popularity and ratings can change without a catalog edit;
                 // keep their cached listing responses fresh within one minute.

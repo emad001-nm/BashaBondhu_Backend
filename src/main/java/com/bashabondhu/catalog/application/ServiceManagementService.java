@@ -18,6 +18,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.List;
@@ -44,6 +45,7 @@ public class ServiceManagementService {
     }
 
     @Transactional(readOnly = true)
+    @Cacheable(cacheNames = "admin-service-list")
     public Page<ManagedServiceView> list(String query, String categorySlug, Boolean active, Pageable pageable) {
         Specification<ServiceOffering> filters = (root, criteria, builder) -> {
             List<Predicate> predicates = new ArrayList<>();
@@ -58,7 +60,44 @@ public class ServiceManagementService {
             }
             return builder.and(predicates.toArray(Predicate[]::new));
         };
-        return services.findAll(filters, pageable).map(this::managedView);
+        Page<ServiceOffering> page = services.findAll(filters, pageable);
+        List<UUID> ids = page.getContent().stream().map(ServiceOffering::getId).toList();
+        if (ids.isEmpty()) return page.map(this::managedView);
+
+        LocalDate today = LocalDate.now();
+        var prices = new java.util.HashMap<UUID, BigDecimal>();
+        for (var version : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(ids)) {
+            if (!version.getEffectiveFrom().isAfter(today)) {
+                prices.putIfAbsent(version.getServiceId(),
+                        version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
+            }
+        }
+        var warranties = new java.util.HashMap<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy>();
+        warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today)
+                .forEach(policy -> warranties.put(policy.getServiceId(), policy));
+        var included = taskMap(services.findIncludedTasksForServices(ids));
+        var excluded = taskMap(services.findExcludedTasksForServices(ids));
+        var requirements = taskMap(services.findRequirementsForServices(ids));
+
+        return page.map(service -> {
+            BigDecimal effectivePrice = prices.getOrDefault(service.getId(), service.getStartingPrice());
+            if (service.getPricingMethod() == com.bashabondhu.catalog.domain.PricingMethod.QUOTATION_REQUIRED
+                    || service.getPricingMethod() == com.bashabondhu.catalog.domain.PricingMethod.INSPECTION_REQUIRED)
+                effectivePrice = null;
+            var warranty = warranties.get(service.getId());
+            return new ManagedServiceView(service.getId(), service.getCategorySlug(), service.getName(), service.getSlug(),
+                    service.getDescription(), service.getPricingMethod(), effectivePrice, service.getEstimatedMinutes(),
+                    included.getOrDefault(service.getId(), List.of()), excluded.getOrDefault(service.getId(), List.of()),
+                    requirements.getOrDefault(service.getId(), List.of()), warranty != null,
+                    warranty == null ? null : warranty.getDurationDays(), warranty == null ? null : warranty.getTerms(),
+                    service.isActive(), service.getCreatedAt(), service.getUpdatedAt());
+        });
+    }
+
+    private java.util.Map<UUID, List<String>> taskMap(List<ServiceOfferingRepository.ServiceTaskRow> rows) {
+        var result = new java.util.HashMap<UUID, List<String>>();
+        rows.forEach(row -> result.computeIfAbsent(row.getServiceId(), ignored -> new ArrayList<>()).add(row.getTask()));
+        return result;
     }
 
     @Transactional

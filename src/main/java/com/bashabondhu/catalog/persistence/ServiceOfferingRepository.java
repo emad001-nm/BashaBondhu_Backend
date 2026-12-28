@@ -19,6 +19,10 @@ public interface ServiceOfferingRepository extends JpaRepository<ServiceOffering
         Double getAverageRating();
         Long getReviewCount();
     }
+    interface ServiceTaskRow {
+        UUID getServiceId();
+        String getTask();
+    }
 
     Page<ServiceOffering> findByActiveTrue(Pageable pageable);
     Page<ServiceOffering> findByActiveTrueAndCategorySlugIgnoreCase(String categorySlug, Pageable pageable);
@@ -26,6 +30,18 @@ public interface ServiceOfferingRepository extends JpaRepository<ServiceOffering
     boolean existsBySlugIgnoreCase(String slug);
     boolean existsBySlugIgnoreCaseAndIdNot(String slug, UUID id);
     long countByActiveTrue();
+
+    @Query("select s.id as serviceId, task as task from ServiceOffering s join s.includedTasks task " +
+            "where s.id in :ids order by s.id, index(task)")
+    List<ServiceTaskRow> findIncludedTasksForServices(@Param("ids") List<UUID> ids);
+
+    @Query("select s.id as serviceId, task as task from ServiceOffering s join s.excludedTasks task " +
+            "where s.id in :ids order by s.id, index(task)")
+    List<ServiceTaskRow> findExcludedTasksForServices(@Param("ids") List<UUID> ids);
+
+    @Query("select s.id as serviceId, requirement as task from ServiceOffering s join s.requirements requirement " +
+            "where s.id in :ids order by s.id, index(requirement)")
+    List<ServiceTaskRow> findRequirementsForServices(@Param("ids") List<UUID> ids);
 
     @Query(value = "SELECT s.id AS id, COALESCE(b.booking_count, 0) AS bookingCount, " +
             "r.average_rating AS averageRating, COALESCE(r.review_count, 0) AS reviewCount " +

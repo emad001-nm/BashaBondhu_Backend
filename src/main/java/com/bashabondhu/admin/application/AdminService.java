@@ -18,6 +18,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
 import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
@@ -55,6 +56,7 @@ public class AdminService {
         this.overviewQueryExecutor = overviewQueryExecutor;
     }
 
+    @Cacheable(cacheNames = "admin-overview")
     public AdminOverviewView overview() {
         // These independent aggregate queries previously ran one after another
         // against a remote production database. Parallel reads reduce the request
