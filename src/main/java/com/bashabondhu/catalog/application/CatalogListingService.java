@@ -28,17 +28,18 @@ import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional(readOnly = true)
 public class CatalogListingService {
     private static final Set<BookingStatus> EXCLUDED_POPULARITY_STATUSES = Set.of(
             BookingStatus.CANCELLED, BookingStatus.REJECTED, BookingStatus.EXPIRED);
@@ -53,6 +54,7 @@ public class CatalogListingService {
     private final UserAccountRepository users;
     private final BookingRepository bookings;
     private final CustomerReviewRepository reviews;
+    private final Executor executor;
 
     public CatalogListingService(ServiceOfferingRepository services,
                                  ServiceCategoryRepository categories,
@@ -63,7 +65,8 @@ public class CatalogListingService {
                                  ProviderAreaAvailabilityRepository areaAvailability,
                                  UserAccountRepository users,
                                  BookingRepository bookings,
-                                 CustomerReviewRepository reviews) {
+                                 CustomerReviewRepository reviews,
+                                 @Qualifier("applicationTaskExecutor") Executor executor) {
         this.services = services;
         this.categories = categories;
         this.pricingVersions = pricingVersions;
@@ -74,6 +77,7 @@ public class CatalogListingService {
         this.users = users;
         this.bookings = bookings;
         this.reviews = reviews;
+        this.executor = executor;
     }
 
     @Cacheable(cacheNames = "public-service-catalog")
@@ -93,7 +97,25 @@ public class CatalogListingService {
             return defaultPopularPage(pageable);
         }
 
-        List<ServiceCategory> activeCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
+        LocalDate today = LocalDate.now();
+        // Run independent catalog, category, location, coverage, booking, and review reads in parallel.
+        var catsFuture = CompletableFuture.supplyAsync(
+                categories::findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc, executor);
+        var servicesFuture = CompletableFuture.supplyAsync(
+                () -> services.findByActiveTrue(Pageable.unpaged()).getContent(), executor);
+        var bookingCountsFuture = CompletableFuture.supplyAsync(
+                () -> bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES), executor);
+        var reviewSummaryFuture = CompletableFuture.supplyAsync(
+                () -> reviews.summarizeByService(ReviewVisibility.PUBLISHED), executor);
+        var activeLocsFuture = locationId == null ? null : CompletableFuture.supplyAsync(
+                () -> locations.findAllByOrderByLevelAscNameAsc().stream().filter(LocationNode::isActive).toList(), executor);
+        var covsFuture = locationId == null ? null : CompletableFuture.supplyAsync(coverages::findAll, executor);
+        var activeProviderIdsFuture = locationId == null ? null : CompletableFuture.supplyAsync(
+                () -> users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE), executor);
+        var globalProviderCountFuture = locationId != null ? null : CompletableFuture.supplyAsync(
+                () -> users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE), executor);
+
+        List<ServiceCategory> activeCategories = catsFuture.join();
         Map<String, ServiceCategory> catBySlug = new HashMap<>();
         Map<UUID, ServiceCategory> catById = new HashMap<>();
         for (ServiceCategory c : activeCategories) {
@@ -106,11 +128,10 @@ public class CatalogListingService {
         long availableProvidersCount;
         boolean locationActiveAndCovered = false;
         if (locationId != null) {
-            List<LocationNode> activeLocs = locations.findAllByOrderByLevelAscNameAsc().stream()
-                    .filter(LocationNode::isActive).toList();
+            List<LocationNode> activeLocs = activeLocsFuture.join();
             Map<UUID, LocationNode> locById = activeLocs.stream()
                     .collect(Collectors.toMap(LocationNode::getId, n -> n, (a, b) -> a));
-            Map<UUID, ServiceAreaCoverage> covMap = coverages.findAll().stream()
+            Map<UUID, ServiceAreaCoverage> covMap = covsFuture.join().stream()
                     .collect(Collectors.toMap(ServiceAreaCoverage::getLocationId, c -> c, (a, b) -> a));
             LocationNode selected = locById.get(locationId);
             if (selected == null) {
@@ -121,7 +142,7 @@ public class CatalogListingService {
                 coverageStatus = resolved.name();
                 locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
                 Set<UUID> subtree = collectSubtree(selected.getId(), activeLocs);
-                Set<UUID> activeProviderIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+                Set<UUID> activeProviderIds = activeProviderIdsFuture.join();
                 availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
                         .filter(a -> activeProviderIds.contains(a.getProviderId()))
                         .map(ProviderAreaAvailability::getProviderId)
@@ -129,31 +150,35 @@ public class CatalogListingService {
                         .count();
             }
         } else {
-            availableProvidersCount = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+            availableProvidersCount = globalProviderCountFuture.join();
         }
 
-        LocalDate today = LocalDate.now();
-        List<ServiceOffering> activeServices = services.findByActiveTrue(Pageable.unpaged()).getContent();
+        List<ServiceOffering> activeServices = servicesFuture.join();
         List<UUID> activeServiceIds = activeServices.stream().map(ServiceOffering::getId).toList();
 
-        // Read popularity, review summaries, current prices and warranties in
-        // batches. Avoid loading every booking/review and issuing several
-        // additional SQL queries for each service card.
+        var pricesFuture = CompletableFuture.supplyAsync(
+                () -> activeServiceIds.isEmpty() ? List.<com.bashabondhu.catalog.domain.ServicePricingVersion>of()
+                        : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(activeServiceIds), executor);
+        var warrantiesFuture = CompletableFuture.supplyAsync(
+                () -> activeServiceIds.isEmpty() ? List.<com.bashabondhu.warranty.domain.WarrantyPolicy>of()
+                        : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(activeServiceIds, today), executor);
+
+        // Read popularity, review summaries, current prices and warranties in batches.
         Map<UUID, Long> bookingCounts = new HashMap<>();
-        bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES)
+        bookingCountsFuture.join()
                 .forEach(row -> bookingCounts.put(row.getServiceId(), row.getBookingCount()));
         Map<UUID, CustomerReviewRepository.ServiceReviewSummary> reviewsByService = new HashMap<>();
-        reviews.summarizeByService(ReviewVisibility.PUBLISHED)
+        reviewSummaryFuture.join()
                 .forEach(row -> reviewsByService.put(row.getServiceId(), row));
         Map<UUID, BigDecimal> currentPrices = new HashMap<>();
-        for (var version : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(activeServiceIds)) {
+        for (var version : pricesFuture.join()) {
             if (!version.getEffectiveFrom().isAfter(today)) {
                 currentPrices.putIfAbsent(version.getServiceId(),
                         version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
             }
         }
         Map<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy> warrantyByService = new HashMap<>();
-        for (var policy : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(activeServiceIds, today)) {
+        for (var policy : warrantiesFuture.join()) {
             var current = warrantyByService.get(policy.getServiceId());
             if (current == null || policy.getEffectiveFrom().isAfter(current.getEffectiveFrom())) {
                 warrantyByService.put(policy.getServiceId(), policy);

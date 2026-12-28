@@ -26,17 +26,18 @@ import com.bashabondhu.servicearea.domain.ServiceAreaCoverage;
 import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional(readOnly = true)
 public class ServiceDetailsService {
     private static final Set<BookingStatus> EXCLUDED_STATUSES = Set.of(
             BookingStatus.CANCELLED, BookingStatus.REJECTED, BookingStatus.EXPIRED);
@@ -51,6 +52,7 @@ public class ServiceDetailsService {
     private final CustomerReviewRepository reviews;
     private final UserAccountRepository users;
     private final PublicProviderService publicProviders;
+    private final Executor executor;
 
     public ServiceDetailsService(ServiceOfferingRepository services,
                                  ServiceCategoryRepository categories,
@@ -61,7 +63,8 @@ public class ServiceDetailsService {
                                  BookingRepository bookings,
                                  CustomerReviewRepository reviews,
                                  UserAccountRepository users,
-                                 PublicProviderService publicProviders) {
+                                 PublicProviderService publicProviders,
+                                 @Qualifier("applicationTaskExecutor") Executor executor) {
         this.services = services;
         this.categories = categories;
         this.pricingVersions = pricingVersions;
@@ -72,6 +75,7 @@ public class ServiceDetailsService {
         this.reviews = reviews;
         this.users = users;
         this.publicProviders = publicProviders;
+        this.executor = executor;
     }
 
     @Cacheable(cacheNames = "public-service-details", key = "#id + ':' + (#locationId == null ? 'all' : #locationId.toString())")
@@ -79,7 +83,25 @@ public class ServiceDetailsService {
         ServiceOffering svc = services.findByIdAndActiveTrue(id)
                 .orElseThrow(() -> new NotFoundException("Service not found."));
 
-        List<ServiceCategory> allCats = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
+        LocalDate today = LocalDate.now();
+        // Run independent MongoDB Atlas reads in parallel instead of ~12 sequential RTTs.
+        var catsFuture = CompletableFuture.supplyAsync(
+                categories::findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc, executor);
+        var priceFuture = CompletableFuture.supplyAsync(() -> pricingVersions
+                .findTopByServiceIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(svc.getId(), today), executor);
+        var warrantyFuture = CompletableFuture.supplyAsync(() -> warrantyPolicies
+                .findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(svc.getId(), today), executor);
+        var locationsFuture = CompletableFuture.supplyAsync(() -> locations.findAllByOrderByLevelAscNameAsc().stream()
+                .filter(LocationNode::isActive).toList(), executor);
+        var coveragesFuture = CompletableFuture.supplyAsync(coverages::findAll, executor);
+        var bookingCountFuture = CompletableFuture.supplyAsync(
+                () -> bookings.countByServiceIdAndStatusNotIn(svc.getId(), EXCLUDED_STATUSES), executor);
+        var reviewsFuture = CompletableFuture.supplyAsync(
+                () -> reviews.findByServiceIdAndVisibilityOrderByCreatedAtDesc(svc.getId(), ReviewVisibility.PUBLISHED), executor);
+        var providersFuture = CompletableFuture.supplyAsync(
+                () -> publicProviders.providersForService(svc.getId(), 6), executor);
+
+        List<ServiceCategory> allCats = catsFuture.join();
         Map<String, ServiceCategory> bySlug = new HashMap<>();
         Map<UUID, ServiceCategory> byId = new HashMap<>();
         for (ServiceCategory c : allCats) {
@@ -89,9 +111,7 @@ public class ServiceDetailsService {
         ServiceCategory cat = bySlug.get(svc.getCategorySlug().toLowerCase(Locale.ROOT));
         ServiceCategory parent = (cat != null && cat.getParentId() != null) ? byId.get(cat.getParentId()) : cat;
 
-        LocalDate today = LocalDate.now();
-        BigDecimal effectivePrice = pricingVersions
-                .findTopByServiceIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(svc.getId(), today)
+        BigDecimal effectivePrice = priceFuture.join()
                 .map(v -> v.getStartingPrice() == null ? v.getDefaultPrice() : v.getStartingPrice())
                 .orElse(svc.getStartingPrice());
         if (svc.getPricingMethod() == PricingMethod.QUOTATION_REQUIRED
@@ -99,15 +119,13 @@ public class ServiceDetailsService {
             effectivePrice = null;
         }
 
-        var warranty = warrantyPolicies.findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(svc.getId(), today)
-                .orElse(null);
+        var warranty = warrantyFuture.join().orElse(null);
 
         // Available active locations
-        List<LocationNode> activeLocations = locations.findAllByOrderByLevelAscNameAsc().stream()
-                .filter(LocationNode::isActive).toList();
+        List<LocationNode> activeLocations = locationsFuture.join();
         Map<UUID, LocationNode> locById = activeLocations.stream()
                 .collect(Collectors.toMap(LocationNode::getId, n -> n, (a, b) -> a));
-        Map<UUID, ServiceAreaCoverage> covMap = coverages.findAll().stream()
+        Map<UUID, ServiceAreaCoverage> covMap = coveragesFuture.join().stream()
                 .collect(Collectors.toMap(ServiceAreaCoverage::getLocationId, c -> c, (a, b) -> a));
 
         List<AvailableLocationView> availableLocViews = activeLocations.stream()
@@ -125,10 +143,9 @@ public class ServiceDetailsService {
             bookable = resolved == ServiceCoverageStatus.ACTIVE;
         }
 
-        long bookingCount = bookings.countByServiceIdAndStatusNotIn(svc.getId(), EXCLUDED_STATUSES);
+        long bookingCount = bookingCountFuture.join();
 
-        List<CustomerReview> publishedReviews = reviews
-                .findByServiceIdAndVisibilityOrderByCreatedAtDesc(svc.getId(), ReviewVisibility.PUBLISHED);
+        List<CustomerReview> publishedReviews = reviewsFuture.join();
         Double averageRating = publishedReviews.isEmpty() ? null :
                 Math.round(publishedReviews.stream().mapToInt(CustomerReview::getRating).average().orElse(0.0) * 10.0) / 10.0;
 
@@ -142,7 +159,7 @@ public class ServiceDetailsService {
                         r.getRating(), r.getBody(), r.getCreatedAt()))
                 .toList();
 
-        List<PublicProviderView> availableProViews = publicProviders.providersForService(svc.getId(), 6);
+        List<PublicProviderView> availableProViews = providersFuture.join();
 
         String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
                 ? cat.getImageUrl()

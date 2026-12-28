@@ -2,6 +2,7 @@ package com.bashabondhu.common;
 
 import org.bson.types.Decimal128;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.mongo.MongoClientSettingsBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -14,6 +15,7 @@ import org.springframework.data.mongodb.repository.config.EnableMongoRepositorie
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
  * MongoDB configuration for BashaBondhu.
@@ -44,6 +46,25 @@ import java.util.List;
         "com.bashabondhu.support.persistence"
 })
 public class MongoConfig {
+    /**
+     * Keep warm pooled TLS connections open to MongoDB Atlas so first-byte reads
+     * stay snappy under bursty homepage/catalog traffic without handshake stalls.
+     */
+    @Bean
+    MongoClientSettingsBuilderCustomizer mongoPoolCustomizer() {
+        return builder -> builder
+                .applyToConnectionPoolSettings(pool -> pool
+                        .minSize(2)
+                        .maxSize(30)
+                        .maxWaitTime(5, TimeUnit.SECONDS)
+                        .maxConnectionIdleTime(60, TimeUnit.SECONDS))
+                .applyToSocketSettings(socket -> socket
+                        .connectTimeout(5, TimeUnit.SECONDS)
+                        .readTimeout(10, TimeUnit.SECONDS))
+                .retryReads(true)
+                .retryWrites(true);
+    }
+
     @Bean
     MongoCustomConversions mongoCustomConversions() {
         return new MongoCustomConversions(List.of(

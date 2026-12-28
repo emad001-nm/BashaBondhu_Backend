@@ -55,7 +55,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional(readOnly = true)
 public class PublicProviderService {
     private static final List<BookingStatus> COMPLETED_STATUSES = List.of(
             BookingStatus.COMPLETED, BookingStatus.CUSTOMER_CONFIRMED, BookingStatus.CLOSED);
@@ -397,21 +396,21 @@ public class PublicProviderService {
                 })
                 .toList();
 
-        // Active warranties for services this provider performs
+        // Active warranties for services this provider performs (batched in one query)
         LocalDate today = LocalDate.now();
         Set<UUID> workedServiceIds = java.util.stream.Stream.concat(workedServices.stream(), approvedServices.stream())
                 .map(ServiceOffering::getId).collect(Collectors.toCollection(LinkedHashSet::new));
-        List<WarrantySummary> warrantyItems = new ArrayList<>();
-        for (UUID svcId : workedServiceIds) {
-            warranties.findByServiceIdAndActiveTrueAndEffectiveFromLessThanEqual(svcId, today).ifPresent(policy -> {
-                ServiceOffering svc = serviceMap.get(svcId);
-                warrantyItems.add(new WarrantySummary(
-                        svcId,
-                        svc != null ? svc.getName() : "Home service",
-                        policy.getDurationDays(),
-                        policy.getTerms()));
-            });
-        }
+        List<WarrantySummary> warrantyItems = workedServiceIds.isEmpty() ? List.of() :
+                warranties.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(workedServiceIds, today).stream()
+                        .map(policy -> {
+                            ServiceOffering svc = serviceMap.get(policy.getServiceId());
+                            return new WarrantySummary(
+                                    policy.getServiceId(),
+                                    svc != null ? svc.getName() : "Home service",
+                                    policy.getDurationDays(),
+                                    policy.getTerms());
+                        })
+                        .toList();
 
         // Published reviews + approved provider responses only
         List<CustomerReview> publishedReviews = reviews.findByProviderIdAndVisibility(provider.getId(), ReviewVisibility.PUBLISHED)
@@ -433,21 +432,22 @@ public class PublicProviderService {
                 users.findAllById(customerIds).stream()
                         .collect(Collectors.toMap(UserAccount::getId, u -> shortName(u.getFullName()), (a, b) -> a));
 
-        List<ProviderReviewView> reviewViews = publishedReviews.stream()
-                .limit(20)
+        List<CustomerReview> recentPublished = publishedReviews.stream().limit(20).toList();
+        Set<UUID> reviewIds = recentPublished.stream().map(CustomerReview::getId).collect(Collectors.toSet());
+        Map<UUID, String> approvedRepliesByReview = reviewIds.isEmpty() ? Map.of() :
+                reviewResponses.findAllByReviewIdInAndStatus(reviewIds, ProviderResponseStatus.APPROVED).stream()
+                        .collect(Collectors.toMap(r -> r.getReviewId(), r -> r.getBody(), (a, b) -> a));
+
+        List<ProviderReviewView> reviewViews = recentPublished.stream()
                 .map(r -> {
                     ServiceOffering s = serviceMap.get(r.getServiceId());
-                    String approvedReply = reviewResponses.findByReviewId(r.getId())
-                            .filter(resp -> resp.getStatus() == ProviderResponseStatus.APPROVED)
-                            .map(resp -> resp.getBody())
-                            .orElse(null);
                     return new ProviderReviewView(
                             r.getId(),
                             reviewerNames.getOrDefault(r.getCustomerId(), "Verified customer"),
                             s != null ? s.getName() : "Home service",
                             r.getRating(),
                             r.getBody(),
-                            approvedReply,
+                            approvedRepliesByReview.get(r.getId()),
                             r.getCreatedAt());
                 })
                 .toList();

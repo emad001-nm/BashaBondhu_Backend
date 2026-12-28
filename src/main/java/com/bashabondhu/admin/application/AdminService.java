@@ -136,18 +136,15 @@ public class AdminService {
         return counts.getOrDefault(role.name() + ":" + status.name(), 0L);
     }
 
-    @Transactional(readOnly = true)
     public Page<AdminUserView> users(String search, Role role, AccountStatus status, Pageable pageable) {
         return users.search(search, role, status, pageable).map(this::toView);
     }
 
-    @Transactional(readOnly = true)
     public AdminUserView user(UUID userId) {
         return users.findById(userId).map(this::toView)
                 .orElseThrow(() -> new NotFoundException("User not found."));
     }
 
-    @Transactional(readOnly = true)
     public Page<AdminAuditView> userHistory(UUID userId, Pageable pageable) {
         if (!users.existsById(userId)) throw new NotFoundException("User not found.");
         return audits.findByEntityTypeIgnoreCaseAndEntityIdOrderByOccurredAtDesc("USER", userId.toString(), pageable)
@@ -210,7 +207,6 @@ public class AdminService {
         return toView(saved);
     }
 
-    @Transactional(readOnly = true)
     public Page<AdminAuditView> auditLog(UUID actorId, String actorRole, String actionType, String entityType,
                                          String entityId, Instant from, Instant to, Pageable pageable) {
         return audits.search(actorId, actorRole, actionType, entityType, entityId, from, to, pageable)

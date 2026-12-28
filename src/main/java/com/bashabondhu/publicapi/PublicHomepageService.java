@@ -23,17 +23,18 @@ import com.bashabondhu.servicearea.persistence.ProviderAreaAvailabilityRepositor
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import com.bashabondhu.settings.domain.PlatformSettings;
 import com.bashabondhu.settings.persistence.PlatformSettingsRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional(readOnly = true)
 public class PublicHomepageService {
     private final PlatformSettingsRepository settings;
     private final CustomerReviewRepository reviews;
@@ -44,6 +45,7 @@ public class PublicHomepageService {
     private final UserAccountRepository users;
     private final ServiceOfferingRepository services;
     private final PlatformAnnouncementRepository announcements;
+    private final Executor executor;
 
     public PublicHomepageService(PlatformSettingsRepository settings,
                                  CustomerReviewRepository reviews,
@@ -53,7 +55,8 @@ public class PublicHomepageService {
                                  ProviderAreaAvailabilityRepository areaAvailability,
                                  UserAccountRepository users,
                                  ServiceOfferingRepository services,
-                                 PlatformAnnouncementRepository announcements) {
+                                 PlatformAnnouncementRepository announcements,
+                                 @Qualifier("applicationTaskExecutor") Executor executor) {
         this.settings = settings;
         this.reviews = reviews;
         this.promotions = promotions;
@@ -63,10 +66,23 @@ public class PublicHomepageService {
         this.users = users;
         this.services = services;
         this.announcements = announcements;
+        this.executor = executor;
     }
 
     public HomepageMetaView homepageMeta() {
-        PlatformSettings current = settings.findById("platform").orElseGet(PlatformSettings::defaults);
+        LocalDate today = LocalDate.now();
+        // Run all independent MongoDB Atlas reads in parallel (~1-2 RTTs instead of 8).
+        var settingsFuture = CompletableFuture.supplyAsync(
+                () -> settings.findById("platform").orElseGet(PlatformSettings::defaults), executor);
+        var reviewsFuture = CompletableFuture.supplyAsync(() -> reviews
+                .findTop12ByVisibilityAndRatingGreaterThanEqualOrderByCreatedAtDesc(ReviewVisibility.PUBLISHED, 4), executor);
+        var promosFuture = CompletableFuture.supplyAsync(() -> promotions
+                .findByActiveTrueAndStartsOnLessThanEqualAndExpiresOnGreaterThanEqualOrderByExpiresOnAsc(today, today), executor);
+        var coverageFuture = CompletableFuture.supplyAsync(this::buildCoverageDivisions, executor);
+        var announcementsFuture = CompletableFuture.supplyAsync(
+                () -> announcements.findTop10ByStatusOrderByCreatedAtDesc(AnnouncementStatus.PUBLISHED), executor);
+
+        PlatformSettings current = settingsFuture.join();
         SiteInfoView siteInfo = new SiteInfoView(
                 current.getPlatformName(),
                 current.getHomepageHeroImageUrl(),
@@ -79,16 +95,17 @@ public class PublicHomepageService {
                 current.getTermsAndConditions()
         );
 
-        List<CustomerReview> rawTestimonials = reviews
-                .findTop12ByVisibilityAndRatingGreaterThanEqualOrderByCreatedAtDesc(ReviewVisibility.PUBLISHED, 4);
+        List<CustomerReview> rawTestimonials = reviewsFuture.join();
         Set<UUID> testimonialServiceIds = rawTestimonials.stream().map(CustomerReview::getServiceId).collect(Collectors.toSet());
-        Map<UUID, String> serviceNames = testimonialServiceIds.isEmpty() ? Map.of() :
-                services.findAllById(testimonialServiceIds).stream()
-                        .collect(Collectors.toMap(ServiceOffering::getId, ServiceOffering::getName, (a, b) -> a));
         Set<UUID> customerIds = rawTestimonials.stream().map(CustomerReview::getCustomerId).collect(Collectors.toSet());
-        Map<UUID, String> customerShortNames = customerIds.isEmpty() ? Map.of() :
+        var serviceNamesFuture = CompletableFuture.supplyAsync(() -> testimonialServiceIds.isEmpty() ? Map.<UUID, String>of() :
+                services.findAllById(testimonialServiceIds).stream()
+                        .collect(Collectors.toMap(ServiceOffering::getId, ServiceOffering::getName, (a, b) -> a)), executor);
+        var customerNamesFuture = CompletableFuture.supplyAsync(() -> customerIds.isEmpty() ? Map.<UUID, String>of() :
                 users.findAllById(customerIds).stream()
-                        .collect(Collectors.toMap(UserAccount::getId, u -> PublicProviderService.shortName(u.getFullName()), (a, b) -> a));
+                        .collect(Collectors.toMap(UserAccount::getId, u -> PublicProviderService.shortName(u.getFullName()), (a, b) -> a)), executor);
+        Map<UUID, String> serviceNames = serviceNamesFuture.join();
+        Map<UUID, String> customerShortNames = customerNamesFuture.join();
         List<TestimonialView> testimonials = rawTestimonials.stream()
                 .limit(6)
                 .map(r -> new TestimonialView(
@@ -100,10 +117,7 @@ public class PublicHomepageService {
                         r.getCreatedAt()))
                 .toList();
 
-        LocalDate today = LocalDate.now();
-        List<Promotion> activePromos = promotions
-                .findByActiveTrueAndStartsOnLessThanEqualAndExpiresOnGreaterThanEqualOrderByExpiresOnAsc(today, today)
-                .stream()
+        List<Promotion> activePromos = promosFuture.join().stream()
                 .filter(p -> p.getUsageLimit() == null || p.getUsageCount() < p.getUsageLimit())
                 .limit(6)
                 .toList();
@@ -122,12 +136,10 @@ public class PublicHomepageService {
                         p.getEligibleLocationIds().size()))
                 .toList();
 
-        List<CoverageDivisionView> coverageDivisions = buildCoverageDivisions();
+        List<CoverageDivisionView> coverageDivisions = coverageFuture.join();
 
         Instant now = Instant.now();
-        List<PublicAnnouncementView> publishedNotices = announcements
-                .findTop10ByStatusOrderByCreatedAtDesc(AnnouncementStatus.PUBLISHED)
-                .stream()
+        List<PublicAnnouncementView> publishedNotices = announcementsFuture.join().stream()
                 .filter(a -> a.getExpiresAt() == null || a.getExpiresAt().isAfter(now))
                 .filter(a -> a.getPublishAt() == null || !a.getPublishAt().isAfter(now))
                 .limit(6)
@@ -138,18 +150,24 @@ public class PublicHomepageService {
     }
 
     private List<CoverageDivisionView> buildCoverageDivisions() {
-        List<LocationNode> allActive = locations.findAllByOrderByLevelAscNameAsc().stream()
-                .filter(LocationNode::isActive)
-                .toList();
+        var locsFuture = CompletableFuture.supplyAsync(() -> locations.findAllByOrderByLevelAscNameAsc().stream()
+                .filter(LocationNode::isActive).toList(), executor);
+        var covsFuture = CompletableFuture.supplyAsync(coverages::findAll, executor);
+        var availFuture = CompletableFuture.supplyAsync(areaAvailability::findByAvailableTrue, executor);
+
+        List<LocationNode> allActive = locsFuture.join();
         Map<UUID, LocationNode> byId = allActive.stream()
                 .collect(Collectors.toMap(LocationNode::getId, n -> n, (a, b) -> a));
-        Map<UUID, ServiceAreaCoverage> coverageByLocation = coverages.findAll().stream()
+        Map<UUID, ServiceAreaCoverage> coverageByLocation = covsFuture.join().stream()
                 .collect(Collectors.toMap(ServiceAreaCoverage::getLocationId, c -> c, (a, b) -> a));
         Map<UUID, List<LocationNode>> childrenByParent = allActive.stream()
                 .filter(n -> n.getParentId() != null)
                 .collect(Collectors.groupingBy(LocationNode::getParentId));
+        List<LocationNode> districts = allActive.stream()
+                .filter(n -> n.getLevel() == LocationLevel.DISTRICT)
+                .toList();
         Map<UUID, Set<UUID>> availableProvidersByLocation = new HashMap<>();
-        for (ProviderAreaAvailability avail : areaAvailability.findByAvailableTrue()) {
+        for (ProviderAreaAvailability avail : availFuture.join()) {
             availableProvidersByLocation.computeIfAbsent(avail.getLocationId(), ignored -> new HashSet<>()).add(avail.getProviderId());
         }
 
@@ -158,13 +176,15 @@ public class PublicHomepageService {
                 .map(div -> {
                     ServiceCoverageStatus status = resolveStatus(div, byId, coverageByLocation);
                     Set<UUID> subtree = collectSubtree(div.getId(), childrenByParent);
-                    long activeDistricts = allActive.stream()
-                            .filter(n -> n.getLevel() == LocationLevel.DISTRICT && subtree.contains(n.getId()))
-                            .filter(n -> resolveStatus(n, byId, coverageByLocation) == ServiceCoverageStatus.ACTIVE)
-                            .count();
-                    long totalDistricts = allActive.stream()
-                            .filter(n -> n.getLevel() == LocationLevel.DISTRICT && subtree.contains(n.getId()))
-                            .count();
+                    long activeDistricts = 0;
+                    long totalDistricts = 0;
+                    for (LocationNode dist : districts) {
+                        if (!subtree.contains(dist.getId())) continue;
+                        totalDistricts++;
+                        if (resolveStatus(dist, byId, coverageByLocation) == ServiceCoverageStatus.ACTIVE) {
+                            activeDistricts++;
+                        }
+                    }
                     Set<UUID> providersInDivision = new HashSet<>();
                     for (UUID locId : subtree) {
                         providersInDivision.addAll(availableProvidersByLocation.getOrDefault(locId, Set.of()));

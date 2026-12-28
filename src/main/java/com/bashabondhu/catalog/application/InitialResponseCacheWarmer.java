@@ -60,15 +60,35 @@ public class InitialResponseCacheWarmer {
             warm("public divisions", () -> publicLocations.browse(null, LocationLevel.DIVISION, null));
             warm("public homepage meta", publicHomepage::homepageMeta);
             warm("public service listing (homepage)", () -> catalog.search(null, null, null, null, false,
-                    null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 6)));
+                    null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 8)));
             warm("public service listing (all)", () -> catalog.search(null, null, null, null, false,
                     null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12)));
             warm("featured providers", () -> publicProviders.featured(null, 6));
+            warm("public provider search", () -> publicProviders.search(null, null, null, null, null, null, false, true, 0, 12));
+            warmDefaultDivision();
             warm("admin service categories", () -> serviceCategories.list(false));
             warm("admin service list", () -> serviceManagement.list(null, null, null,
                     PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "name"))));
             warm("admin overview", admin::overview);
         });
+    }
+
+    private void warmDefaultDivision() {
+        try {
+            var divisions = publicLocations.browse(null, LocationLevel.DIVISION, null);
+            var dhaka = divisions.stream()
+                    .filter(d -> d.name() != null && d.name().toLowerCase().contains("dhaka"))
+                    .findFirst()
+                    .orElse(null);
+            if (dhaka == null) return;
+            var dhakaId = dhaka.id();
+            warm("public service listing (Dhaka, catalog)", () -> catalog.search(null, null, null, dhakaId, false,
+                    null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12)));
+            warm("featured providers (Dhaka)", () -> publicProviders.featured(dhakaId, 6));
+            warm("public provider search (Dhaka)", () -> publicProviders.search(null, null, dhakaId, null, null, null, false, true, 0, 12));
+        } catch (RuntimeException exception) {
+            log.warn("Could not warm default division caches: {}", exception.getMessage());
+        }
     }
 
     private void warm(String name, Runnable action) {

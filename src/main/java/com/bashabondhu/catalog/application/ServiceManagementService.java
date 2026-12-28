@@ -41,7 +41,6 @@ public class ServiceManagementService {
         this.warrantyPolicies = warrantyPolicies;
     }
 
-    @Transactional(readOnly = true)
     @Cacheable(cacheNames = "admin-service-list")
     public Page<ManagedServiceView> list(String query, String categorySlug, Boolean active, Pageable pageable) {
         Page<ServiceOffering> page = services.search(query, categorySlug, active, pageable);

@@ -40,8 +40,9 @@ public class PublicCacheHeaderFilter extends OncePerRequestFilter {
             return "public, max-age=60, s-maxage=180, stale-while-revalidate=120";
         }
         if (path.startsWith("/api/v1/services/catalog")
-                || path.startsWith("/api/v1/services") && path.endsWith("/details")) {
-            return "public, max-age=30, s-maxage=120, stale-while-revalidate=60";
+                || "/api/v1/services".equals(path)
+                || (path.startsWith("/api/v1/services") && path.endsWith("/details"))) {
+            return "public, max-age=30, s-maxage=120, stale-while-revalidate=120";
         }
         if ("/api/v1/providers/featured".equals(path)
                 || "/api/v1/providers/search".equals(path)

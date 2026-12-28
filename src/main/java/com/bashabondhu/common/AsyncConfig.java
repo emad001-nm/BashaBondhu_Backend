@@ -10,9 +10,9 @@ public class AsyncConfig {
     @Bean(name = "applicationTaskExecutor")
     TaskExecutor applicationTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(6);
-        executor.setQueueCapacity(200);
+        executor.setCorePoolSize(8);
+        executor.setMaxPoolSize(16);
+        executor.setQueueCapacity(256);
         executor.setThreadNamePrefix("bb-async-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
@@ -23,11 +23,11 @@ public class AsyncConfig {
     @Bean(name = "adminOverviewQueryExecutor")
     TaskExecutor adminOverviewQueryExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        // Run independent read-only aggregates in parallel without starving
-        // the Hikari pool for concurrent customer and dashboard requests.
-        executor.setCorePoolSize(3);
-        executor.setMaxPoolSize(3);
-        executor.setQueueCapacity(24);
+        // Run all 6 independent dashboard aggregates in a single parallel wave
+        // against the MongoDB Atlas connection pool (maxSize=30).
+        executor.setCorePoolSize(6);
+        executor.setMaxPoolSize(8);
+        executor.setQueueCapacity(48);
         executor.setThreadNamePrefix("bb-overview-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
