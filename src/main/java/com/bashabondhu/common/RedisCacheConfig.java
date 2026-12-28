@@ -48,7 +48,9 @@ public class RedisCacheConfig implements CachingConfigurer {
         Map<String, RedisCacheConfiguration> cachePolicies = Map.of(
                 "admin-overview", defaults.entryTtl(Duration.ofMinutes(1)),
                 "public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(2)),
-                "public-service-catalog", defaults.entryTtl(Duration.ofMinutes(5)),
+                // Popularity and ratings can change without a catalog edit;
+                // keep their cached listing responses fresh within one minute.
+                "public-service-catalog", defaults.entryTtl(Duration.ofMinutes(1)),
                 "public-categories", defaults.entryTtl(Duration.ofMinutes(10)),
                 "public-locations", defaults.entryTtl(Duration.ofMinutes(30)),
                 "public-location-path", defaults.entryTtl(Duration.ofMinutes(30)),

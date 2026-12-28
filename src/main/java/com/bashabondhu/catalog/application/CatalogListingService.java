@@ -28,6 +28,7 @@ import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -75,6 +76,7 @@ public class CatalogListingService {
         this.reviews = reviews;
     }
 
+    @Cacheable(cacheNames = "public-service-catalog")
     public Page<CatalogListingView> search(String query,
                                            String categorySlug,
                                            String subcategorySlug,
@@ -85,6 +87,12 @@ public class CatalogListingService {
                                            Double minRating,
                                            CatalogSort sort,
                                            Pageable pageable) {
+        if ((query == null || query.isBlank()) && categorySlug == null && subcategorySlug == null
+                && locationId == null && !availableOnly && minPrice == null && maxPrice == null
+                && minRating == null && (sort == null || sort == CatalogSort.POPULARITY)) {
+            return defaultPopularPage(pageable);
+        }
+
         List<ServiceCategory> activeCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
         Map<String, ServiceCategory> catBySlug = new HashMap<>();
         Map<UUID, ServiceCategory> catById = new HashMap<>();
@@ -228,9 +236,11 @@ public class CatalogListingService {
                     svc.getPricingMethod(),
                     effectivePrice,
                     svc.getEstimatedMinutes(),
-                    svc.getIncludedTasks(),
-                    svc.getExcludedTasks(),
-                    svc.getRequirements(),
+                    // Task collections belong to the detail response. Reading
+                    // these lazy collections here caused three queries per card.
+                    List.of(),
+                    List.of(),
+                    List.of(),
                     warranty != null,
                     warranty == null ? null : warranty.getDurationDays(),
                     warranty == null ? null : warranty.getTerms(),
@@ -250,6 +260,69 @@ public class CatalogListingService {
         int from = Math.min((int) pageable.getOffset(), total);
         int to = Math.min(from + pageable.getPageSize(), total);
         return new PageImpl<>(all.subList(from, to), pageable, total);
+    }
+
+    /** Fast path for the initial All Services page: rank in MySQL and hydrate only one page. */
+    private Page<CatalogListingView> defaultPopularPage(Pageable pageable) {
+        int limit = pageable.getPageSize();
+        long offset = pageable.getOffset();
+        List<ServiceOfferingRepository.PopularCatalogRow> ranked =
+                services.findPopularActivePage(limit, offset);
+        long total = services.countByActiveTrue();
+        if (ranked.isEmpty()) return new PageImpl<>(List.of(), pageable, total);
+
+        List<UUID> ids = ranked.stream().map(ServiceOfferingRepository.PopularCatalogRow::getId).toList();
+        Map<UUID, ServiceOffering> servicesById = new HashMap<>();
+        services.findAllById(ids).forEach(service -> servicesById.put(service.getId(), service));
+        Map<String, ServiceCategory> categoriesBySlug = new HashMap<>();
+        Map<UUID, ServiceCategory> categoriesById = new HashMap<>();
+        categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc().forEach(category -> {
+            categoriesBySlug.put(category.getSlug().toLowerCase(Locale.ROOT), category);
+            categoriesById.put(category.getId(), category);
+        });
+
+        LocalDate today = LocalDate.now();
+        Map<UUID, BigDecimal> currentPrices = new HashMap<>();
+        for (var version : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(ids)) {
+            if (!version.getEffectiveFrom().isAfter(today)) {
+                currentPrices.putIfAbsent(version.getServiceId(),
+                        version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
+            }
+        }
+        Map<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy> warranties = new HashMap<>();
+        for (var policy : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today)) {
+            warranties.put(policy.getServiceId(), policy);
+        }
+        long availableProviders = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+
+        List<CatalogListingView> content = new ArrayList<>(ranked.size());
+        for (var row : ranked) {
+            ServiceOffering service = servicesById.get(row.getId());
+            if (service == null) continue;
+            String serviceCategorySlug = service.getCategorySlug().toLowerCase(Locale.ROOT);
+            ServiceCategory category = categoriesBySlug.get(serviceCategorySlug);
+            ServiceCategory parent = category != null && category.getParentId() != null
+                    ? categoriesById.get(category.getParentId()) : category;
+            BigDecimal price = currentPrices.getOrDefault(service.getId(), service.getStartingPrice());
+            if (service.getPricingMethod() == PricingMethod.QUOTATION_REQUIRED
+                    || service.getPricingMethod() == PricingMethod.INSPECTION_REQUIRED) price = null;
+            var warranty = warranties.get(service.getId());
+            String image = category != null && category.getImageUrl() != null && !category.getImageUrl().isBlank()
+                    ? category.getImageUrl() : parent == null ? null : parent.getImageUrl();
+            String icon = category != null && category.getIconKey() != null && !category.getIconKey().isBlank()
+                    ? category.getIconKey() : parent == null ? null : parent.getIconKey();
+            Double rating = row.getAverageRating() == null ? null : Math.round(row.getAverageRating() * 10.0) / 10.0;
+            content.add(new CatalogListingView(service.getId(), service.getCategorySlug(),
+                    category == null ? readable(service.getCategorySlug()) : category.getName(),
+                    parent == null ? service.getCategorySlug() : parent.getSlug(),
+                    parent == null ? readable(service.getCategorySlug()) : parent.getName(), image, icon,
+                    service.getName(), service.getSlug(), service.getDescription(), service.getPricingMethod(), price,
+                    service.getEstimatedMinutes(), List.of(), List.of(), List.of(), warranty != null,
+                    warranty == null ? null : warranty.getDurationDays(), warranty == null ? null : warranty.getTerms(),
+                    rating, row.getReviewCount() == null ? 0 : row.getReviewCount(),
+                    row.getBookingCount() == null ? 0 : row.getBookingCount(), "UNSPECIFIED", availableProviders, false));
+        }
+        return new PageImpl<>(content, pageable, total);
     }
 
     private Comparator<CatalogListingView> comparatorFor(CatalogSort sort) {
