@@ -20,6 +20,16 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
         Long getBookingCount();
     }
 
+    interface ProviderBookingCount {
+        UUID getProviderId();
+        Long getBookingCount();
+    }
+
+    interface ProviderServicePair {
+        UUID getProviderId();
+        UUID getServiceId();
+    }
+
     interface StatusCount {
         BookingStatus getStatus();
         Long getTotal();
@@ -30,6 +40,18 @@ public interface BookingRepository extends JpaRepository<Booking, UUID>, JpaSpec
 
     @Query("select b.serviceId as serviceId, count(b) as bookingCount from Booking b where b.status not in :excluded group by b.serviceId")
     List<ServiceBookingCount> countServiceBookings(@Param("excluded") Collection<BookingStatus> excluded);
+
+    @Query("select b.providerId as providerId, count(b) as bookingCount from Booking b " +
+            "where b.providerId in :providerIds and b.status in :statuses group by b.providerId")
+    List<ProviderBookingCount> countByProviderIdsAndStatusIn(@Param("providerIds") Collection<UUID> providerIds,
+                                                             @Param("statuses") Collection<BookingStatus> statuses);
+
+    @Query("select distinct b.providerId as providerId, b.serviceId as serviceId from Booking b " +
+            "where b.providerId in :providerIds and b.status in :statuses")
+    List<ProviderServicePair> findDistinctServicesByProviderIdsAndStatusIn(@Param("providerIds") Collection<UUID> providerIds,
+                                                                           @Param("statuses") Collection<BookingStatus> statuses);
+
+    long countByServiceIdAndStatusNotIn(UUID serviceId, Collection<BookingStatus> excluded);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Booking b where b.id = :id")

@@ -13,6 +13,7 @@ import com.bashabondhu.booking.domain.BookingStatus;
 import com.bashabondhu.booking.persistence.BookingRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
+import com.bashabondhu.security.AuthAuthorityCache;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -44,16 +45,19 @@ public class AdminService {
     private final ServiceCategoryRepository categories;
     private final BookingRepository bookings;
     private final Executor overviewQueryExecutor;
+    private final AuthAuthorityCache authorityCache;
 
     public AdminService(UserAccountRepository users, AdminAuditRepository audits, ServiceOfferingRepository services,
                         ServiceCategoryRepository categories, BookingRepository bookings,
-                        @Qualifier("adminOverviewQueryExecutor") Executor overviewQueryExecutor) {
+                        @Qualifier("adminOverviewQueryExecutor") Executor overviewQueryExecutor,
+                        AuthAuthorityCache authorityCache) {
         this.users = users;
         this.audits = audits;
         this.services = services;
         this.categories = categories;
         this.bookings = bookings;
         this.overviewQueryExecutor = overviewQueryExecutor;
+        this.authorityCache = authorityCache;
     }
 
     @Cacheable(cacheNames = "admin-overview")
@@ -182,6 +186,7 @@ public class AdminService {
         AccountStatus previous = target.getStatus();
         target.setStatus(request.status());
         UserAccount saved = users.save(target);
+        authorityCache.evict(userId);
         audits.save(new AdminAuditRecord(actorId, "USER_STATUS_CHANGED", "USER", userId.toString(),
                 previous.name(), request.status().name() + ": " + request.reason().trim(), remoteAddress));
         return toView(saved);
@@ -218,7 +223,9 @@ public class AdminService {
             audits.save(new AdminAuditRecord(actorId, "USER_STATUS_CHANGED", "USER", userId.toString(),
                     previousStatus.name(), request.status().name() + ": " + reason, remoteAddress));
         }
-        return toView(users.save(target));
+        UserAccount saved = users.save(target);
+        authorityCache.evict(userId);
+        return toView(saved);
     }
 
     @Transactional(readOnly = true)

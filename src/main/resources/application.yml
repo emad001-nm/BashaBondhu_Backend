@@ -1,6 +1,15 @@
 server:
   port: ${PORT:${SERVER_PORT:8080}}
   forward-headers-strategy: framework
+  compression:
+    enabled: true
+    mime-types: application/json,application/xml,text/html,text/plain,text/css,application/javascript
+    min-response-size: 1024
+  tomcat:
+    threads:
+      max: ${TOMCAT_MAX_THREADS:100}
+      min-spare: ${TOMCAT_MIN_SPARE_THREADS:10}
+    accept-count: 100
 
 spring:
   profiles:
@@ -17,6 +26,12 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+          batch_size: 30
+        order_inserts: true
+        order_updates: true
+        default_batch_fetch_size: 32
+        query:
+          in_clause_parameter_padding: true
         format_sql: false
   jackson:
     time-zone: Asia/Dhaka

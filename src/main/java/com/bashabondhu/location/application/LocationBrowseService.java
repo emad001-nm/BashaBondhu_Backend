@@ -36,7 +36,9 @@ public class LocationBrowseService {
         Map<UUID, LocationNode> byId = new HashMap<>();
         for (LocationNode cursor = location; cursor != null; cursor = cursor.getParentId() == null ? null : locations.findById(cursor.getParentId()).orElse(null)) byId.put(cursor.getId(), cursor);
         Map<UUID, ServiceAreaCoverage> coverage = new HashMap<>();
-        coverageRepository.findAll().forEach(item -> coverage.put(item.getLocationId(), item));
+        if (!byId.isEmpty()) {
+            coverageRepository.findByLocationIdIn(byId.keySet()).forEach(item -> coverage.put(item.getLocationId(), item));
+        }
         return status(location, byId, coverage);
     }
     public List<LocationBrowseView> path(UUID locationId) {
@@ -50,7 +52,9 @@ public class LocationBrowseService {
         Collections.reverse(nodes);
         Map<UUID, LocationNode> byId = new HashMap<>(); nodes.forEach(item -> byId.put(item.getId(), item));
         Map<UUID, ServiceAreaCoverage> coverage = new HashMap<>();
-        coverageRepository.findAll().forEach(item -> coverage.put(item.getLocationId(), item));
+        if (!byId.isEmpty()) {
+            coverageRepository.findByLocationIdIn(byId.keySet()).forEach(item -> coverage.put(item.getLocationId(), item));
+        }
         return nodes.stream().map(item -> new LocationBrowseView(item.getId(), item.getParentId(), item.getName(), item.getCode(), item.getLevel(), status(item, byId, coverage))).toList();
     }
     private ServiceCoverageStatus status(LocationNode location, Map<UUID, LocationNode> byId, Map<UUID, ServiceAreaCoverage> coverage) {

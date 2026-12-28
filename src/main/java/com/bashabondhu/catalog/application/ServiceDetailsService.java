@@ -26,6 +26,7 @@ import com.bashabondhu.servicearea.domain.ServiceAreaCoverage;
 import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -73,6 +74,7 @@ public class ServiceDetailsService {
         this.publicProviders = publicProviders;
     }
 
+    @Cacheable(cacheNames = "public-service-details", key = "#id + ':' + (#locationId == null ? 'all' : #locationId.toString())")
     public ServiceDetailsView getDetails(UUID id, UUID locationId) {
         ServiceOffering svc = services.findByIdAndActiveTrue(id)
                 .orElseThrow(() -> new NotFoundException("Service not found."));
@@ -123,14 +125,10 @@ public class ServiceDetailsService {
             bookable = resolved == ServiceCoverageStatus.ACTIVE;
         }
 
-        long bookingCount = bookings.findAll().stream()
-                .filter(b -> svc.getId().equals(b.getServiceId()) && !EXCLUDED_STATUSES.contains(b.getStatus()))
-                .count();
+        long bookingCount = bookings.countByServiceIdAndStatusNotIn(svc.getId(), EXCLUDED_STATUSES);
 
-        List<CustomerReview> publishedReviews = reviews.findAll().stream()
-                .filter(r -> svc.getId().equals(r.getServiceId()) && r.getVisibility() == ReviewVisibility.PUBLISHED)
-                .sorted(Comparator.comparing(CustomerReview::getCreatedAt).reversed())
-                .toList();
+        List<CustomerReview> publishedReviews = reviews
+                .findByServiceIdAndVisibilityOrderByCreatedAtDesc(svc.getId(), ReviewVisibility.PUBLISHED);
         Double averageRating = publishedReviews.isEmpty() ? null :
                 Math.round(publishedReviews.stream().mapToInt(CustomerReview::getRating).average().orElse(0.0) * 10.0) / 10.0;
 

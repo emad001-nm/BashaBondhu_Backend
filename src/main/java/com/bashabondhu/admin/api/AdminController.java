@@ -57,7 +57,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/status")
-    @CacheEvict(cacheNames = "admin-overview")
+    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountStatusRequest request,
@@ -66,7 +66,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/access")
-    @CacheEvict(cacheNames = "admin-overview")
+    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeAccess(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountAccessRequest request,

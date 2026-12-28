@@ -47,7 +47,7 @@ public class AdminPricingController {
     }
 
     @PostMapping("/{serviceId}/versions")
-    @CacheEvict(cacheNames = {"admin-service-list", "public-service-catalog"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-service-list", "public-service-catalog", "public-service-details"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PRICE_UPDATE')")
     public PricingVersionView createVersion(@AuthenticationPrincipal UUID actorId, @PathVariable UUID serviceId,
             @Valid @RequestBody ServicePricingRequest request, jakarta.servlet.http.HttpServletRequest httpRequest) {

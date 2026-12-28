@@ -11,8 +11,8 @@ public class AsyncConfig {
     TaskExecutor applicationTaskExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
         executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(4);
-        executor.setQueueCapacity(100);
+        executor.setMaxPoolSize(6);
+        executor.setQueueCapacity(200);
         executor.setThreadNamePrefix("bb-async-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);
@@ -23,10 +23,10 @@ public class AsyncConfig {
     @Bean(name = "adminOverviewQueryExecutor")
     TaskExecutor adminOverviewQueryExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        // The overview performs independent read-only aggregates. Run them in
-        // parallel while keeping two connections available for normal requests.
-        executor.setCorePoolSize(6);
-        executor.setMaxPoolSize(6);
+        // Run independent read-only aggregates in parallel without starving
+        // the Hikari pool for concurrent customer and dashboard requests.
+        executor.setCorePoolSize(3);
+        executor.setMaxPoolSize(3);
         executor.setQueueCapacity(24);
         executor.setThreadNamePrefix("bb-overview-");
         executor.setWaitForTasksToCompleteOnShutdown(true);

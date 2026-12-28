@@ -123,34 +123,36 @@ public class PublicProviderService {
         List<UserAccount> candidateProviders = users.findByRoleAndStatusOrderByFullNameAsc(Role.PROVIDER, AccountStatus.ACTIVE);
         if (candidateProviders.isEmpty()) return Page.empty(pageable);
 
+        List<UUID> candidateIds = candidateProviders.stream().map(UserAccount::getId).toList();
         Map<UUID, LocationNode> locationById = locations.findAllByOrderByLevelAscNameAsc().stream()
                 .filter(LocationNode::isActive)
                 .collect(Collectors.toMap(LocationNode::getId, node -> node, (a, b) -> a));
 
         Set<UUID> matchingLocationIds = locationId == null ? Set.of() : collectLocationSubtree(locationId, locationById);
 
-        Map<UUID, List<ProviderAreaAvailability>> availByProvider = areaAvailability.findAllByOrderByUpdatedAtDesc().stream()
-                .filter(ProviderAreaAvailability::isAvailable)
+        Map<UUID, List<ProviderAreaAvailability>> availByProvider = areaAvailability.findByProviderIdInAndAvailableTrue(candidateIds).stream()
                 .collect(Collectors.groupingBy(ProviderAreaAvailability::getProviderId));
 
-        Map<UUID, ServiceOffering> serviceMap = services.findAll().stream()
-                .collect(Collectors.toMap(ServiceOffering::getId, s -> s, (a, b) -> a));
+        List<UserAccount> locationFilteredProviders = matchingLocationIds.isEmpty()
+                ? candidateProviders
+                : candidateProviders.stream()
+                        .filter(p -> availByProvider.getOrDefault(p.getId(), List.of()).stream()
+                                .anyMatch(a -> matchingLocationIds.contains(a.getLocationId())))
+                        .toList();
+        if (locationFilteredProviders.isEmpty()) return Page.empty(pageable);
 
-        Map<UUID, ProviderPublicProfile> profileMap = profiles.findAll().stream()
-                .collect(Collectors.toMap(ProviderPublicProfile::getProviderId, p -> p, (a, b) -> a));
+        List<UUID> filteredIds = locationFilteredProviders.stream().map(UserAccount::getId).toList();
+        ProviderCardBatch batch = loadCardBatch(filteredIds);
 
         String normQuery = normalize(query);
         String normCat = normalize(categorySlug);
         String normSkill = normalize(skill);
 
         List<PublicProviderView> results = new ArrayList<>();
-        for (UserAccount provider : candidateProviders) {
+        for (UserAccount provider : locationFilteredProviders) {
             List<ProviderAreaAvailability> areas = availByProvider.getOrDefault(provider.getId(), List.of());
-            if (!matchingLocationIds.isEmpty() && areas.stream().noneMatch(a -> matchingLocationIds.contains(a.getLocationId()))) {
-                continue;
-            }
-            ProviderPublicProfile profile = profileMap.get(provider.getId());
-            PublicProviderView view = buildCardView(provider, profile, areas, locationById, serviceMap, false);
+            ProviderPublicProfile profile = batch.profileMap().get(provider.getId());
+            PublicProviderView view = buildCardViewFromBatch(provider, profile, areas, locationById, batch);
 
             if (verifiedOnly && !view.verified()) continue;
             if (availableOnly && !view.bookingAvailable()) continue;
@@ -199,28 +201,34 @@ public class PublicProviderService {
     public List<PublicProviderView> providersForService(UUID serviceId, int limit) {
         ServiceOffering svc = services.findById(serviceId).orElse(null);
         if (svc == null) return List.of();
-        List<UserAccount> activeProviders = users.findByRoleAndStatusOrderByFullNameAsc(Role.PROVIDER, AccountStatus.ACTIVE);
+        Set<UUID> capableProviderIds = capabilities.findByServiceIdAndStatusAndEnabledTrue(serviceId, ProviderCapabilityStatus.APPROVED)
+                .stream().map(item -> item.getProviderId()).collect(Collectors.toSet());
+        if (capableProviderIds.isEmpty()) return List.of();
+
+        List<UserAccount> activeProviders = users.findAllById(capableProviderIds).stream()
+                .filter(u -> u.getRole() == Role.PROVIDER && u.getStatus() == AccountStatus.ACTIVE)
+                .toList();
         if (activeProviders.isEmpty()) return List.of();
 
+        List<UUID> activeIds = activeProviders.stream().map(UserAccount::getId).toList();
+        Map<UUID, List<ProviderAreaAvailability>> availByProvider = areaAvailability.findByProviderIdInAndAvailableTrue(activeIds)
+                .stream().collect(Collectors.groupingBy(ProviderAreaAvailability::getProviderId));
+
+        List<UserAccount> withAreas = activeProviders.stream()
+                .filter(p -> !availByProvider.getOrDefault(p.getId(), List.of()).isEmpty())
+                .toList();
+        if (withAreas.isEmpty()) return List.of();
+
+        List<UUID> idsWithAreas = withAreas.stream().map(UserAccount::getId).toList();
         Map<UUID, LocationNode> locationById = locations.findAllByOrderByLevelAscNameAsc().stream()
                 .filter(LocationNode::isActive)
                 .collect(Collectors.toMap(LocationNode::getId, node -> node, (a, b) -> a));
-        Map<UUID, List<ProviderAreaAvailability>> availByProvider = areaAvailability.findAllByOrderByUpdatedAtDesc()
-                .stream().filter(ProviderAreaAvailability::isAvailable)
-                .collect(Collectors.groupingBy(ProviderAreaAvailability::getProviderId));
-        Map<UUID, ServiceOffering> serviceMap = services.findAll().stream()
-                .collect(Collectors.toMap(ServiceOffering::getId, s -> s, (a, b) -> a));
-        Map<UUID, ProviderPublicProfile> profileMap = profiles.findAll().stream()
-                .collect(Collectors.toMap(ProviderPublicProfile::getProviderId, p -> p, (a, b) -> a));
+        ProviderCardBatch batch = loadCardBatch(idsWithAreas);
 
         List<PublicProviderView> result = new ArrayList<>();
-        for (UserAccount provider : activeProviders) {
+        for (UserAccount provider : withAreas) {
             List<ProviderAreaAvailability> areas = availByProvider.getOrDefault(provider.getId(), List.of());
-            if (areas.isEmpty()) continue;
-            boolean offersService = capabilities.findByProviderIdAndServiceId(provider.getId(), serviceId)
-                    .filter(item -> item.getStatus() == ProviderCapabilityStatus.APPROVED && item.isEnabled()).isPresent();
-            if (!offersService) continue;
-            result.add(buildCardView(provider, profileMap.get(provider.getId()), areas, locationById, serviceMap, false));
+            result.add(buildCardViewFromBatch(provider, batch.profileMap().get(provider.getId()), areas, locationById, batch));
         }
 
         String targetSlug = svc.getCategorySlug().toLowerCase(Locale.ROOT);
@@ -240,9 +248,7 @@ public class PublicProviderService {
         Map<UUID, LocationNode> locationById = locations.findAllByOrderByLevelAscNameAsc().stream()
                 .filter(LocationNode::isActive)
                 .collect(Collectors.toMap(LocationNode::getId, node -> node, (a, b) -> a));
-        List<ProviderAreaAvailability> areas = areaAvailability.findAllByOrderByUpdatedAtDesc().stream()
-                .filter(item -> item.isAvailable() && provider.getId().equals(item.getProviderId()))
-                .toList();
+        List<ProviderAreaAvailability> areas = areaAvailability.findByProviderIdAndAvailableTrue(provider.getId());
         Map<UUID, ServiceOffering> serviceMap = services.findAll().stream()
                 .collect(Collectors.toMap(ServiceOffering::getId, s -> s, (a, b) -> a));
         return buildCardView(provider, profile, areas, locationById, serviceMap, true);
@@ -347,9 +353,7 @@ public class PublicProviderService {
         Map<String, ServiceCategory> catBySlug = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc()
                 .stream().collect(Collectors.toMap(c -> c.getSlug().toLowerCase(Locale.ROOT), c -> c, (a, b) -> a));
 
-        List<ProviderAreaAvailability> availableAreas = areaAvailability.findAllByOrderByUpdatedAtDesc().stream()
-                .filter(item -> item.isAvailable() && provider.getId().equals(item.getProviderId()))
-                .toList();
+        List<ProviderAreaAvailability> availableAreas = areaAvailability.findByProviderIdAndAvailableTrue(provider.getId());
 
         List<ServiceAreaSummary> serviceAreaSummaries = availableAreas.stream()
                 .map(a -> locationById.get(a.getLocationId()))
@@ -510,6 +514,121 @@ public class PublicProviderService {
                 warrantyItems,
                 bookingAvailable,
                 availabilityStatus
+        );
+    }
+
+    private record ProviderCardBatch(
+            Map<UUID, ProviderPublicProfile> profileMap,
+            Map<UUID, Long> completedCounts,
+            Map<UUID, Set<UUID>> workedServiceIds,
+            Map<UUID, List<UUID>> approvedServiceIds,
+            Map<UUID, CustomerReviewRepository.ProviderReviewSummary> reviewSummaries,
+            Map<UUID, ServiceOffering> serviceMap
+    ) {}
+
+    private ProviderCardBatch loadCardBatch(List<UUID> providerIds) {
+        Map<UUID, ProviderPublicProfile> profileMap = profiles.findAllById(providerIds).stream()
+                .collect(Collectors.toMap(ProviderPublicProfile::getProviderId, p -> p, (a, b) -> a));
+
+        Map<UUID, Long> completedCounts = new HashMap<>();
+        bookings.countByProviderIdsAndStatusIn(providerIds, COMPLETED_STATUSES)
+                .forEach(row -> completedCounts.put(row.getProviderId(), row.getBookingCount()));
+
+        Map<UUID, Set<UUID>> workedServiceIds = new HashMap<>();
+        Set<UUID> allServiceIds = new HashSet<>();
+        bookings.findDistinctServicesByProviderIdsAndStatusIn(providerIds, COMPLETED_STATUSES).forEach(row -> {
+            workedServiceIds.computeIfAbsent(row.getProviderId(), ignored -> new LinkedHashSet<>()).add(row.getServiceId());
+            allServiceIds.add(row.getServiceId());
+        });
+
+        Map<UUID, List<UUID>> approvedServiceIds = new HashMap<>();
+        capabilities.findByProviderIdInAndStatusAndEnabledTrue(providerIds, ProviderCapabilityStatus.APPROVED).forEach(cap -> {
+            approvedServiceIds.computeIfAbsent(cap.getProviderId(), ignored -> new ArrayList<>()).add(cap.getServiceId());
+            allServiceIds.add(cap.getServiceId());
+        });
+
+        Map<UUID, CustomerReviewRepository.ProviderReviewSummary> reviewSummaries = new HashMap<>();
+        reviews.summarizeByProviders(providerIds, ReviewVisibility.PUBLISHED)
+                .forEach(row -> reviewSummaries.put(row.getProviderId(), row));
+
+        Map<UUID, ServiceOffering> serviceMap = allServiceIds.isEmpty() ? Map.of() :
+                services.findAllById(allServiceIds).stream()
+                        .collect(Collectors.toMap(ServiceOffering::getId, s -> s, (a, b) -> a));
+
+        return new ProviderCardBatch(profileMap, completedCounts, workedServiceIds, approvedServiceIds, reviewSummaries, serviceMap);
+    }
+
+    private PublicProviderView buildCardViewFromBatch(UserAccount provider,
+                                                      ProviderPublicProfile profile,
+                                                      List<ProviderAreaAvailability> areas,
+                                                      Map<UUID, LocationNode> locationById,
+                                                      ProviderCardBatch batch) {
+        long completedJobs = batch.completedCounts().getOrDefault(provider.getId(), 0L);
+        var reviewSummary = batch.reviewSummaries().get(provider.getId());
+        Double averageRating = (reviewSummary == null || reviewSummary.getAverageRating() == null) ? null :
+                Math.round(reviewSummary.getAverageRating() * 10.0) / 10.0;
+        long reviewCount = reviewSummary == null ? 0L : reviewSummary.getReviewCount();
+
+        List<String> serviceAreas = areas.stream()
+                .map(area -> locationById.get(area.getLocationId()))
+                .filter(Objects::nonNull)
+                .map(LocationNode::getName)
+                .distinct()
+                .sorted()
+                .toList();
+
+        List<ServiceOffering> workedServices = batch.workedServiceIds().getOrDefault(provider.getId(), Set.of()).stream()
+                .map(batch.serviceMap()::get)
+                .filter(Objects::nonNull)
+                .toList();
+        List<ServiceOffering> approvedServices = batch.approvedServiceIds().getOrDefault(provider.getId(), List.of()).stream()
+                .map(batch.serviceMap()::get)
+                .filter(Objects::nonNull)
+                .toList();
+
+        LinkedHashSet<String> mergedSkills = new LinkedHashSet<>();
+        if (profile != null) mergedSkills.addAll(profile.getSkills());
+        workedServices.stream().map(ServiceOffering::getName).forEach(mergedSkills::add);
+        approvedServices.stream().map(ServiceOffering::getName).forEach(mergedSkills::add);
+
+        List<String> categorySlugs = java.util.stream.Stream.concat(workedServices.stream(), approvedServices.stream())
+                .map(ServiceOffering::getCategorySlug)
+                .distinct()
+                .toList();
+
+        BigDecimal startingServicePrice = approvedServices.stream()
+                .filter(s -> s.getPricingMethod() == PricingMethod.FIXED_PRICE || s.getPricingMethod() == PricingMethod.STARTING_FROM)
+                .map(ServiceOffering::getStartingPrice)
+                .filter(Objects::nonNull)
+                .min(BigDecimal::compareTo)
+                .orElse(null);
+
+        long monthsSinceJoin = Math.max(0, ChronoUnit.DAYS.between(provider.getCreatedAt(), Instant.now()) / 30);
+        boolean profileAllowsBooking = profile == null || profile.isBookingAvailable();
+        boolean bookingAvailable = provider.getStatus() == AccountStatus.ACTIVE && profileAllowsBooking && !areas.isEmpty();
+        String availabilityStatus = !profileAllowsBooking ? "PAUSED" : (!areas.isEmpty() ? "AVAILABLE" : "UNAVAILABLE");
+        String displayName = (profile != null && profile.getDisplayName() != null)
+                ? profile.getDisplayName()
+                : provider.getFullName();
+
+        return new PublicProviderView(
+                provider.getId(),
+                displayName,
+                profile != null ? profile.getPhotoUrl() : null,
+                provider.getStatus() == AccountStatus.ACTIVE,
+                provider.getCreatedAt(),
+                profile != null ? profile.getYearsOfExperience() : null,
+                (int) monthsSinceJoin,
+                availabilityStatus,
+                bookingAvailable,
+                averageRating,
+                (int) reviewCount,
+                (int) completedJobs,
+                startingServicePrice,
+                serviceAreas,
+                categorySlugs,
+                mergedSkills.stream().limit(6).toList(),
+                List.of()
         );
     }
 

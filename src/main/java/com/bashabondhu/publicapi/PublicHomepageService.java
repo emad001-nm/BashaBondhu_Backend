@@ -79,11 +79,12 @@ public class PublicHomepageService {
                 current.getTermsAndConditions()
         );
 
-        Map<UUID, String> serviceNames = services.findAll().stream()
-                .collect(Collectors.toMap(ServiceOffering::getId, ServiceOffering::getName, (a, b) -> a));
-
         List<CustomerReview> rawTestimonials = reviews
                 .findTop12ByVisibilityAndRatingGreaterThanEqualOrderByCreatedAtDesc(ReviewVisibility.PUBLISHED, 4);
+        Set<UUID> testimonialServiceIds = rawTestimonials.stream().map(CustomerReview::getServiceId).collect(Collectors.toSet());
+        Map<UUID, String> serviceNames = testimonialServiceIds.isEmpty() ? Map.of() :
+                services.findAllById(testimonialServiceIds).stream()
+                        .collect(Collectors.toMap(ServiceOffering::getId, ServiceOffering::getName, (a, b) -> a));
         Set<UUID> customerIds = rawTestimonials.stream().map(CustomerReview::getCustomerId).collect(Collectors.toSet());
         Map<UUID, String> customerShortNames = customerIds.isEmpty() ? Map.of() :
                 users.findAllById(customerIds).stream()
@@ -148,10 +149,8 @@ public class PublicHomepageService {
                 .filter(n -> n.getParentId() != null)
                 .collect(Collectors.groupingBy(LocationNode::getParentId));
         Map<UUID, Set<UUID>> availableProvidersByLocation = new HashMap<>();
-        for (ProviderAreaAvailability avail : areaAvailability.findAllByOrderByUpdatedAtDesc()) {
-            if (avail.isAvailable()) {
-                availableProvidersByLocation.computeIfAbsent(avail.getLocationId(), ignored -> new HashSet<>()).add(avail.getProviderId());
-            }
+        for (ProviderAreaAvailability avail : areaAvailability.findByAvailableTrue()) {
+            availableProvidersByLocation.computeIfAbsent(avail.getLocationId(), ignored -> new HashSet<>()).add(avail.getProviderId());
         }
 
         return allActive.stream()

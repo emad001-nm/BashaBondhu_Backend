@@ -9,6 +9,7 @@ import com.bashabondhu.admin.persistence.AdminAuditRepository;
 import com.bashabondhu.auth.persistence.UserAccountRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
+import com.bashabondhu.security.AuthAuthorityCache;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.Page;
@@ -22,9 +23,12 @@ public class RoleManagementService {
     private final UserAccessRoleRepository assignments;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
+    private final AuthAuthorityCache authorityCache;
     public RoleManagementService(AccessRoleRepository roles, UserAccessRoleRepository assignments,
-                                 UserAccountRepository users, AdminAuditRepository audits) {
+                                 UserAccountRepository users, AdminAuditRepository audits,
+                                 AuthAuthorityCache authorityCache) {
         this.roles = roles; this.assignments = assignments; this.users = users; this.audits = audits;
+        this.authorityCache = authorityCache;
     }
 
     public List<RoleView> list() { return roles.findAll().stream().sorted(Comparator.comparing(AccessRole::getName, String.CASE_INSENSITIVE_ORDER)).map(this::view).toList(); }
@@ -52,6 +56,7 @@ public class RoleManagementService {
         String before = describe(role, null);
         role.update(name, request.description(), request.permissions());
         roles.save(role);
+        authorityCache.clear();
         audit(actor, "ROLE_UPDATED", "ACCESS_ROLE", id.toString(), before, describe(role, request.reason()), remoteAddress);
         return view(role);
     }
@@ -80,6 +85,7 @@ public class RoleManagementService {
             assignments.deleteByUser_IdAndRole_Id(userId, role.getId());
         }
         String action = request.assigned() ? "ROLE_ASSIGNED_TO_USER" : "ROLE_REVOKED_FROM_USER";
+        authorityCache.evict(userId);
         audit(actor, action, "USER_ACCESS_ROLE", userId.toString(), alreadyAssigned ? role.getName() : "unassigned",
                 (request.assigned() ? role.getName() : "unassigned") + "; reason=" + request.reason().trim(), remoteAddress);
         return userRoles(userId);

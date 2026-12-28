@@ -94,7 +94,7 @@ public class AdminBookingController {
     }
 
     @PatchMapping("/{id}/status")
-    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_BOOKING_MANAGE')")
     public BookingView overrideStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody BookingStatusOverrideRequest request,

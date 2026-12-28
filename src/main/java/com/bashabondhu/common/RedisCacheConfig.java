@@ -41,7 +41,7 @@ public class RedisCacheConfig implements CachingConfigurer {
                 .disableCachingNullValues()
                 // Cache values have changed across deployments. A versioned prefix
                 // keeps old Redis payloads from being deserialized by the new build.
-                .computePrefixWith(cacheName -> "bashabondhu:v2:" + cacheName + "::")
+                .computePrefixWith(cacheName -> "bashabondhu:v3:" + cacheName + "::")
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                         new GenericJackson2JsonRedisSerializer(redisObjectMapper)));
 
@@ -50,17 +50,19 @@ public class RedisCacheConfig implements CachingConfigurer {
                 // a longer fallback TTL avoids repeating cold aggregate reads.
                 Map.entry("admin-overview", defaults.entryTtl(Duration.ofMinutes(5))),
                 Map.entry("admin-service-list", defaults.entryTtl(Duration.ofMinutes(5))),
-                Map.entry("admin-service-categories", defaults.entryTtl(Duration.ofMinutes(5))),
-                Map.entry("public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(2))),
+                Map.entry("admin-service-categories", defaults.entryTtl(Duration.ofMinutes(15))),
+                Map.entry("public-homepage-meta", defaults.entryTtl(Duration.ofMinutes(3))),
                 // Popularity and ratings can change without a catalog edit;
-                // keep their cached listing responses fresh within one minute.
-                Map.entry("public-service-catalog", defaults.entryTtl(Duration.ofMinutes(1))),
-                Map.entry("public-categories", defaults.entryTtl(Duration.ofMinutes(10))),
+                // keep their cached listing responses fresh within two minutes.
+                Map.entry("public-service-catalog", defaults.entryTtl(Duration.ofMinutes(2))),
+                Map.entry("public-service-details", defaults.entryTtl(Duration.ofMinutes(2))),
+                Map.entry("public-categories", defaults.entryTtl(Duration.ofMinutes(15))),
                 Map.entry("public-locations", defaults.entryTtl(Duration.ofMinutes(30))),
                 Map.entry("public-location-path", defaults.entryTtl(Duration.ofMinutes(30))),
-                Map.entry("public-featured-providers", defaults.entryTtl(Duration.ofMinutes(1))),
-                Map.entry("public-provider-card", defaults.entryTtl(Duration.ofMinutes(1))),
-                Map.entry("public-provider-profile", defaults.entryTtl(Duration.ofMinutes(1))));
+                Map.entry("public-featured-providers", defaults.entryTtl(Duration.ofMinutes(2))),
+                Map.entry("public-provider-search", defaults.entryTtl(Duration.ofMinutes(1))),
+                Map.entry("public-provider-card", defaults.entryTtl(Duration.ofMinutes(2))),
+                Map.entry("public-provider-profile", defaults.entryTtl(Duration.ofMinutes(2))));
 
         return RedisCacheManager.builder(connectionFactory)
                 .cacheDefaults(defaults)

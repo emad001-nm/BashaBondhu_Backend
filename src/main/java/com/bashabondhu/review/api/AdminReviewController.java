@@ -44,7 +44,7 @@ public class AdminReviewController {
     public Detail detail(@PathVariable UUID id) { return reviews.detail(id); }
 
     @PatchMapping("/{id}/decision")
-    @CacheEvict(cacheNames = {"public-homepage-meta", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"public-homepage-meta", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public View moderateReview(@AuthenticationPrincipal UUID actor, @PathVariable UUID id,
             @Valid @RequestBody ReviewDecision request, jakarta.servlet.http.HttpServletRequest http) {
         return reviews.moderateReview(actor, id, request, http.getRemoteAddr());

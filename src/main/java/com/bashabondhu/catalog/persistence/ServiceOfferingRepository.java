@@ -14,7 +14,7 @@ import java.util.List;
 public interface ServiceOfferingRepository extends JpaRepository<ServiceOffering, UUID>, JpaSpecificationExecutor<ServiceOffering> {
     interface CategoryPopularity { String getLabel(); Long getValue(); }
     interface PopularCatalogRow {
-        UUID getId();
+        byte[] getId();
         Long getBookingCount();
         Double getAverageRating();
         Long getReviewCount();

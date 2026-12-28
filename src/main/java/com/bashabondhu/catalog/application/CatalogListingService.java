@@ -33,6 +33,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.nio.ByteBuffer;
 import java.time.LocalDate;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -123,8 +124,8 @@ public class CatalogListingService {
                 Set<UUID> subtree = collectSubtree(selected.getId(), activeLocs);
                 Set<UUID> activeProviderIds = users.findByRoleAndStatusOrderByFullNameAsc(Role.PROVIDER, AccountStatus.ACTIVE)
                         .stream().map(u -> u.getId()).collect(Collectors.toSet());
-                availableProvidersCount = areaAvailability.findAllByOrderByUpdatedAtDesc().stream()
-                        .filter(a -> a.isAvailable() && subtree.contains(a.getLocationId()) && activeProviderIds.contains(a.getProviderId()))
+                availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
+                        .filter(a -> activeProviderIds.contains(a.getProviderId()))
                         .map(ProviderAreaAvailability::getProviderId)
                         .distinct()
                         .count();
@@ -271,7 +272,7 @@ public class CatalogListingService {
         long total = services.countByActiveTrue();
         if (ranked.isEmpty()) return new PageImpl<>(List.of(), pageable, total);
 
-        List<UUID> ids = ranked.stream().map(ServiceOfferingRepository.PopularCatalogRow::getId).toList();
+        List<UUID> ids = ranked.stream().map(row -> uuidFromBytes(row.getId())).toList();
         Map<UUID, ServiceOffering> servicesById = new HashMap<>();
         services.findAllById(ids).forEach(service -> servicesById.put(service.getId(), service));
         Map<String, ServiceCategory> categoriesBySlug = new HashMap<>();
@@ -323,6 +324,14 @@ public class CatalogListingService {
                     row.getBookingCount() == null ? 0 : row.getBookingCount(), "UNSPECIFIED", availableProviders, false));
         }
         return new PageImpl<>(content, pageable, total);
+    }
+
+    private UUID uuidFromBytes(byte[] bytes) {
+        if (bytes == null || bytes.length != 16) {
+            throw new IllegalStateException("Catalog query returned an invalid service id.");
+        }
+        ByteBuffer buffer = ByteBuffer.wrap(bytes);
+        return new UUID(buffer.getLong(), buffer.getLong());
     }
 
     private Comparator<CatalogListingView> comparatorFor(CatalogSort sort) {

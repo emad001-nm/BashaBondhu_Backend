@@ -32,6 +32,7 @@ public class PublicProviderController {
     }
 
     @GetMapping("/search")
+    @Cacheable(cacheNames = "public-provider-search")
     public Page<PublicProviderView> search(
             @RequestParam(required = false) @Size(max = 120) String q,
             @RequestParam(required = false) @Size(max = 120) String category,

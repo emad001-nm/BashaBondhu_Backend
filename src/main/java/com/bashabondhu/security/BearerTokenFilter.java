@@ -27,13 +27,16 @@ public class BearerTokenFilter extends OncePerRequestFilter {
     private final UserAccountRepository users;
     private final UserAccessRoleRepository accessRoles;
     private final ManagerProfileRepository managerProfiles;
+    private final AuthAuthorityCache authorityCache;
 
     public BearerTokenFilter(TokenService tokenService, UserAccountRepository users,
-                             UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles) {
+                             UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles,
+                             AuthAuthorityCache authorityCache) {
         this.tokenService = tokenService;
         this.users = users;
         this.accessRoles = accessRoles;
         this.managerProfiles = managerProfiles;
+        this.authorityCache = authorityCache;
     }
 
     @Override
@@ -73,6 +76,15 @@ public class BearerTokenFilter extends OncePerRequestFilter {
         if (header != null && header.startsWith("Bearer ") && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
                 UUID userId = UUID.fromString(tokenService.subject(header.substring(7)));
+                AuthAuthorityCache.CachedPrincipal cached = authorityCache.get(userId);
+                if (cached != null) {
+                    if (cached.active()) {
+                        var authentication = new UsernamePasswordAuthenticationToken(userId, null, cached.authorities());
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    }
+                    chain.doFilter(request, response);
+                    return;
+                }
                 UserAccount user = users.findById(userId).orElse(null);
                 if (user != null && user.isActive()) {
                     var authorities = new java.util.LinkedHashSet<SimpleGrantedAuthority>();
@@ -123,8 +135,11 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                         };
                         authorities.add(new SimpleGrantedAuthority("PERM_" + mapped));
                     }));
+                    authorityCache.put(userId, true, authorities);
                     var authentication = new UsernamePasswordAuthenticationToken(user.getId(), null, authorities);
                     SecurityContextHolder.getContext().setAuthentication(authentication);
+                } else {
+                    authorityCache.put(userId, false, java.util.Set.of());
                 }
             } catch (JwtException | IllegalArgumentException ignored) {
                 SecurityContextHolder.clearContext();

@@ -32,7 +32,7 @@ public class AuthController {
 
     @PostMapping("/register")
     @ResponseStatus(HttpStatus.CREATED)
-    @CacheEvict(cacheNames = "admin-overview")
+    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
     public AuthResponse register(@Valid @RequestBody RegisterRequest request, jakarta.servlet.http.HttpServletRequest http) {
         rateLimits.check("register", http.getRemoteAddr(), 5, Duration.ofHours(1));
         return authService.register(request);
