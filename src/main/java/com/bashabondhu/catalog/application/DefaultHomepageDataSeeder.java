@@ -13,32 +13,22 @@ import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Seeds default local editorial category images (only where unset),
- * initial starter services (only when services table is empty), and
+ * Seeds initial starter services (only when services table is empty), and
  * initial division coverage rules (only when coverages table is empty).
  * Never overwrites Admin edits on subsequent startups.
  */
 @Component
 @Order(20)
+@ConditionalOnProperty(prefix = "app.catalog-seed", name = "enabled", havingValue = "true")
 public class DefaultHomepageDataSeeder implements ApplicationRunner {
-    private static final Map<String, String> DEFAULT_CATEGORY_IMAGES = Map.ofEntries(
-            Map.entry("electrical-services", "/images/categories/electrical.jpg"),
-            Map.entry("plumbing-services", "/images/categories/plumbing.jpg"),
-            Map.entry("ac-and-cooling-services", "/images/hero-technician.jpg"),
-            Map.entry("appliance-repair", "/images/categories/appliance.jpg"),
-            Map.entry("carpentry", "/images/categories/carpentry.jpg"),
-            Map.entry("shifting-services", "/images/categories/shifting.jpg"),
-            Map.entry("general-maintenance", "/images/categories/maintenance.jpg")
-    );
-
     private final ServiceCategoryRepository categories;
     private final ServiceOfferingRepository services;
     private final LocationRepository locations;
@@ -57,27 +47,8 @@ public class DefaultHomepageDataSeeder implements ApplicationRunner {
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
-        backfillMissingCategoryImages();
         seedInitialServices();
         seedInitialCoverage();
-    }
-
-    private void backfillMissingCategoryImages() {
-        for (Map.Entry<String, String> entry : DEFAULT_CATEGORY_IMAGES.entrySet()) {
-            categories.findBySlugIgnoreCase(entry.getKey()).ifPresent(category -> {
-                if (category.getImageUrl() == null || category.getImageUrl().isBlank()) {
-                    category.updateDetails(
-                            category.getName(),
-                            category.getSlug(),
-                            category.getDescription(),
-                            entry.getValue(),
-                            category.getIconKey(),
-                            category.getDisplayOrder()
-                    );
-                    categories.save(category);
-                }
-            });
-        }
     }
 
     private void seedInitialServices() {

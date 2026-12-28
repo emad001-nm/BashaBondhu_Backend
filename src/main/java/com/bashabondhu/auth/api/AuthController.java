@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.cache.annotation.CacheEvict;
 import java.util.UUID;
 import java.time.Duration;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -21,9 +22,12 @@ public class AuthController {
     private final AuthService authService;
     private final PasswordResetService passwordReset;
     private final AuthRateLimitService rateLimits;
+    private final com.bashabondhu.auth.application.ProfileImageStorage profileImages;
 
-    public AuthController(AuthService authService, PasswordResetService passwordReset, AuthRateLimitService rateLimits) {
+    public AuthController(AuthService authService, PasswordResetService passwordReset, AuthRateLimitService rateLimits,
+                          com.bashabondhu.auth.application.ProfileImageStorage profileImages) {
         this.authService = authService; this.passwordReset = passwordReset; this.rateLimits = rateLimits;
+        this.profileImages = profileImages;
     }
 
     @PostMapping("/register")
@@ -59,6 +63,13 @@ public class AuthController {
     public AuthResponse.AccountView updateProfile(@AuthenticationPrincipal UUID userId,
             @Valid @RequestBody ProfileUpdate request) {
         return authService.updateProfile(userId, request.fullName(), request.phone());
+    }
+
+    @PostMapping(value = "/me/photo", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public AuthResponse.AccountView updatePhoto(@AuthenticationPrincipal UUID userId,
+            @RequestPart("file") MultipartFile file) {
+        String photoUrl = profileImages.upload(userId, file);
+        return authService.updatePhotoUrl(userId, photoUrl);
     }
 
     @PatchMapping("/me/password")

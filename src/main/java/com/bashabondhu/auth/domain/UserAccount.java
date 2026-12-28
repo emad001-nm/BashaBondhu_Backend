@@ -23,6 +23,9 @@ public class UserAccount {
     @Column(length = 24)
     private String phone;
 
+    @Column(length = 1000)
+    private String photoUrl;
+
     @Column(nullable = false, length = 100)
     private String passwordHash;
 
@@ -67,11 +70,13 @@ public class UserAccount {
     public String getFullName() { return fullName; }
     public String getEmail() { return email; }
     public String getPhone() { return phone; }
+    public String getPhotoUrl() { return photoUrl; }
     public String getPasswordHash() { return passwordHash; }
     public void updateProfile(String fullName, String phone) {
         this.fullName = fullName.trim();
         this.phone = phone == null || phone.isBlank() ? null : phone.trim();
     }
+    public void updatePhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
     public void updatePasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
     public Role getRole() { return role; }
     public void setRole(Role role) { this.role = role; }

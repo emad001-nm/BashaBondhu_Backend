@@ -69,6 +69,7 @@ public class PublicHomepageService {
         PlatformSettings current = settings.findById("platform").orElseGet(PlatformSettings::defaults);
         SiteInfoView siteInfo = new SiteInfoView(
                 current.getPlatformName(),
+                current.getHomepageHeroImageUrl(),
                 current.getContactEmail(),
                 current.getSupportPhone(),
                 current.getDefaultLanguage(),
@@ -208,6 +209,7 @@ public class PublicHomepageService {
 
     public record SiteInfoView(
             String platformName,
+            String homepageHeroImageUrl,
             String contactEmail,
             String supportPhone,
             String defaultLanguage,

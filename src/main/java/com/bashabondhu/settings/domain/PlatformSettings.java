@@ -14,6 +14,7 @@ public class PlatformSettings {
     @Id @Column(length = 32) private String id;
     @Column(name = "platform_name", nullable = false, length = 120) private String platformName;
     @Column(name = "logo_url", length = 1000) private String logoUrl;
+    @Column(name = "homepage_hero_image_url", length = 1000) private String homepageHeroImageUrl;
     @Column(name = "contact_email", length = 254) private String contactEmail;
     @Column(name = "support_phone", length = 30) private String supportPhone;
     @Column(name = "default_language", nullable = false, length = 12) private String defaultLanguage;
@@ -66,11 +67,18 @@ public class PlatformSettings {
         this.updatedAt = Instant.now();
     }
 
+    public void updateHomepageHeroImage(String imageUrl, UUID actor) {
+        this.homepageHeroImageUrl = clean(imageUrl);
+        this.updatedBy = actor;
+        this.updatedAt = Instant.now();
+    }
+
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     private static String cleanText(String value) { return value == null ? "" : value.trim(); }
     public String getId() { return id; }
     public String getPlatformName() { return platformName; }
     public String getLogoUrl() { return logoUrl; }
+    public String getHomepageHeroImageUrl() { return homepageHeroImageUrl; }
     public String getContactEmail() { return contactEmail; }
     public String getSupportPhone() { return supportPhone; }
     public String getDefaultLanguage() { return defaultLanguage; }

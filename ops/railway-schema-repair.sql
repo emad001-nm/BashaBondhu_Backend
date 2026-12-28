@@ -7,6 +7,17 @@
 -- Add missing columns to tables that already exist.
 SET @schema_name = DATABASE();
 
+SET @ddl = IF((SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=@schema_name AND TABLE_NAME='users' AND COLUMN_NAME='photo_url')=0,
+  'ALTER TABLE `users` ADD COLUMN `photo_url` VARCHAR(1000) NULL', 'SELECT 1');
+PREPARE repair_stmt FROM @ddl; EXECUTE repair_stmt; DEALLOCATE PREPARE repair_stmt;
+
+SET @ddl = IF((SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=@schema_name AND TABLE_NAME='platform_settings' AND COLUMN_NAME='homepage_hero_image_url')=0,
+  'ALTER TABLE `platform_settings` ADD COLUMN `homepage_hero_image_url` VARCHAR(1000) NULL', 'SELECT 1');
+PREPARE repair_stmt FROM @ddl; EXECUTE repair_stmt; DEALLOCATE PREPARE repair_stmt;
+
+-- Remove old static frontend image paths; newly uploaded category images use Cloudinary URLs.
+UPDATE `service_categories` SET `image_url` = NULL WHERE `image_url` LIKE '/images/%';
+
 SET @ddl = IF((SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=@schema_name AND TABLE_NAME='bookings' AND COLUMN_NAME='urgent_booking')=0,
   'ALTER TABLE `bookings` ADD COLUMN `urgent_booking` TINYINT(1) NULL', 'SELECT 1');
 PREPARE repair_stmt FROM @ddl; EXECUTE repair_stmt; DEALLOCATE PREPARE repair_stmt;
@@ -178,6 +189,9 @@ FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA=DATABASE()
  AND TABLE_NAME IN ('customer_addresses','payment_status_history','provider_booking_declines','provider_job_updates',
  'provider_public_profiles','provider_service_capabilities','support_ticket_evidence','provider_profile_languages',
  'provider_profile_skills','provider_profile_schedule','provider_profile_blocked_dates','provider_profile_portfolio')
+UNION ALL
+SELECT 'users.photo_url', COUNT(*)
+FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='users' AND COLUMN_NAME='photo_url'
 UNION ALL
 SELECT 'booking_string_type_or_length_mismatches', COUNT(*)
 FROM INFORMATION_SCHEMA.COLUMNS

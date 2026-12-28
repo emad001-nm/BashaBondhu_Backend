@@ -193,7 +193,9 @@ System settings persist non-secret platform identity, locale, cancellation/verif
 
 Role management is available under `/api/v1/admin/access` and is restricted to `ROLE_ADMIN`. `GET /permissions` returns the permission catalogue; `GET/POST /roles`, `PUT/DELETE /roles/{id}` manage custom roles; `GET/PUT /users/{userId}/roles` reads and changes user assignments; and `GET /roles/{id}/history` returns audited changes. Create, update, delete and assignment actions require a reason and append an admin audit record. Assigned-role permissions are loaded by the bearer filter on each authenticated request, so permission changes apply without rebuilding the JWT. `ADMIN` keeps full access. Administrative controller methods enforce the matching permission on the backend; menu filtering is only a navigation aid. Existing manager-profile permissions are also translated to the corresponding access authorities for compatibility.
 
-The first application startup seeds the 10 requested service main categories and their listed subcategories only when the service-category table is empty. Later startups do not recreate or overwrite Admin catalogue changes. Admins can edit the hierarchy from `/admin/categories`; actual bookable service descriptions, pricing methods and requirements are created and maintained separately at `/admin/services`.
+Default catalogue/demo seeding is disabled unless `CATALOG_SEED_ENABLED=true` is explicitly set. Admin-managed categories and services are read from MySQL and images uploaded from `/admin/categories` are stored in Cloudinary. Existing catalogue rows are preserved when the seeder is disabled.
+
+To hide the exact starter categories/services created by older seeder versions, run `ops/remove-default-homepage-catalog.sql` once against the target MySQL database. It marks those known seeded rows inactive and clears their old local image paths; it does not delete records or booking history. The current workspace MySQL was not running when this change was prepared, so the cleanup script still needs to be applied to the local database.
 
 ## Support management
 

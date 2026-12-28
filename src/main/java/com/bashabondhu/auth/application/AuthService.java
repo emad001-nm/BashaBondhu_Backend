@@ -81,6 +81,13 @@ public class AuthService {
     }
 
     @Transactional
+    public AuthResponse.AccountView updatePhotoUrl(UUID id, String photoUrl) {
+        UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
+        user.updatePhotoUrl(photoUrl);
+        return accountView(user);
+    }
+
+    @Transactional
     public void updatePassword(UUID id, String currentPassword, String newPassword) {
         UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash()))
@@ -136,7 +143,7 @@ public class AuthService {
             case PROMOTION_REQUEST -> "MANAGER_PROMOTION_REQUEST";
             case REPORTS_VIEW -> "REPORT_VIEW";
         })));
-        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(), user.getRole(), user.isEmailVerified(), Set.copyOf(permissions));
+        return new AuthResponse.AccountView(user.getId(), user.getFullName(), user.getEmail(), user.getPhone(), user.getPhotoUrl(), user.getRole(), user.isEmailVerified(), Set.copyOf(permissions));
     }
 
     private String normalizeEmail(String email) { return email.trim().toLowerCase(Locale.ROOT); }
