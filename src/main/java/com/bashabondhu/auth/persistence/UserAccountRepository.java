@@ -1,23 +1,42 @@
 package com.bashabondhu.auth.persistence;
 
-import com.bashabondhu.auth.domain.UserAccount;
-import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.auth.domain.Role;
+import com.bashabondhu.auth.domain.UserAccount;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>, JpaSpecificationExecutor<UserAccount> {
+public interface UserAccountRepository extends MongoRepository<UserAccount, UUID>, UserAccountRepositoryCustom {
     interface MonthlyRegistration { Number getYearMonth(); Long getCountValue(); }
     interface RoleStatusCount { Role getRole(); AccountStatus getStatus(); Long getTotal(); }
 
-    @Query("select u.role as role, u.status as status, count(u) as total from UserAccount u group by u.role, u.status")
-    List<RoleStatusCount> roleStatusCounts();
+    default List<RoleStatusCount> roleStatusCounts() {
+        return aggregateRoleStatusCounts().stream()
+                .<RoleStatusCount>map(row -> new RoleStatusCount() {
+                    @Override public Role getRole() { return row.role(); }
+                    @Override public AccountStatus getStatus() { return row.status(); }
+                    @Override public Long getTotal() { return row.total(); }
+                })
+                .toList();
+    }
+
+    default List<MonthlyRegistration> registrationTrend(LocalDateTime fromDate) {
+        return registrationTrend(fromDate.toInstant(ZoneOffset.UTC));
+    }
+
+    default List<MonthlyRegistration> registrationTrend(Instant fromDate) {
+        return aggregateRegistrationTrend(fromDate).stream()
+                .<MonthlyRegistration>map(row -> new MonthlyRegistration() {
+                    @Override public Number getYearMonth() { return row.yearMonth(); }
+                    @Override public Long getCountValue() { return row.countValue(); }
+                })
+                .toList();
+    }
 
     Optional<UserAccount> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
@@ -26,10 +45,4 @@ public interface UserAccountRepository extends JpaRepository<UserAccount, UUID>,
     long countByRoleAndStatus(Role role, AccountStatus status);
     long countByStatus(AccountStatus status);
     List<UserAccount> findByRoleAndStatusOrderByFullNameAsc(Role role, AccountStatus status);
-
-    @Query(value = "SELECT (YEAR(created_at) * 100 + MONTH(created_at)) AS yearMonth, " +
-            "COUNT(*) AS countValue FROM users WHERE created_at >= :fromDate " +
-            "GROUP BY (YEAR(created_at) * 100 + MONTH(created_at)) ORDER BY yearMonth",
-            nativeQuery = true)
-    List<MonthlyRegistration> registrationTrend(@Param("fromDate") LocalDateTime fromDate);
 }

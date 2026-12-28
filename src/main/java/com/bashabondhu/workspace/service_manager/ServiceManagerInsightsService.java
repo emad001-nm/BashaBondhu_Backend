@@ -146,7 +146,7 @@ public class ServiceManagerInsightsService {
     public Page<QuotationRow> quotationMonitoring(UUID managerId,String query,Boolean unusual,Boolean delayed,Pageable page) {
         Scope s=scope(managerId,ManagerPermission.QUOTATIONS_MONITOR); String term=query==null?"":query.trim().toLowerCase(Locale.ROOT);
         if(s.locations().isEmpty()||s.serviceIds().isEmpty())return Page.empty(page);
-        List<Quotation> scopedQuotes=quotations.findAll((root,cq,cb)->cb.and(root.get("locationId").in(s.locations()),root.get("serviceId").in(s.serviceIds())));
+        List<Quotation> scopedQuotes=quotations.findAllByLocationIdInAndServiceIdIn(s.locations(),s.serviceIds());
         List<QuotationRow> rows=scopedQuotes.stream().map(q->quotationRow(q,s)).filter(Objects::nonNull)
                 .filter(q->term.isBlank()||q.reference().toLowerCase(Locale.ROOT).contains(term)||(q.bookingReference()!=null&&q.bookingReference().toLowerCase(Locale.ROOT).contains(term))||q.providerName().toLowerCase(Locale.ROOT).contains(term)||q.customerName().toLowerCase(Locale.ROOT).contains(term))
                 .filter(q->unusual==null||q.unusualPrice()==unusual).filter(q->delayed==null||q.delayed()==delayed)
