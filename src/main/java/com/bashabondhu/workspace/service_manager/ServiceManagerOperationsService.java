@@ -31,15 +31,20 @@ import com.bashabondhu.servicearea.persistence.ProviderAreaAvailabilityRepositor
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static com.bashabondhu.workspace.service_manager.ServiceManagerOperationsViews.*;
@@ -59,16 +64,18 @@ public class ServiceManagerOperationsService {
     private final DisputeCaseRepository disputes;
     private final AdminAuditRepository audits;
     private final BookingManagementService bookingManagement;
+    private final MongoTemplate mongo;
 
     public ServiceManagerOperationsService(ManagerProfileRepository profiles, BookingRepository bookings,
             LocationRepository locations, ServiceCategoryRepository categories, ServiceOfferingRepository services,
             UserAccountRepository users, ProviderServiceCapabilityRepository capabilities,
             ProviderAreaAvailabilityRepository providerAreas, CustomerReviewRepository reviews,
-            DisputeCaseRepository disputes, AdminAuditRepository audits, BookingManagementService bookingManagement) {
+            DisputeCaseRepository disputes, AdminAuditRepository audits, BookingManagementService bookingManagement,
+            MongoTemplate mongo) {
         this.profiles = profiles; this.bookings = bookings; this.locations = locations; this.categories = categories;
         this.services = services; this.users = users; this.capabilities = capabilities;
         this.providerAreas = providerAreas; this.reviews = reviews; this.disputes = disputes;
-        this.audits = audits; this.bookingManagement = bookingManagement;
+        this.audits = audits; this.bookingManagement = bookingManagement; this.mongo = mongo;
     }
 
     @Transactional(readOnly = true)
@@ -78,25 +85,32 @@ public class ServiceManagerOperationsService {
         if (scope.locations().isEmpty() || scope.serviceIds().isEmpty()) return Page.empty(pageable);
         if (categorySlug != null && !categorySlug.isBlank()
                 && !scope.categorySlugs().contains(categorySlug.trim().toLowerCase(Locale.ROOT))) return Page.empty(pageable);
-        Specification<Booking> filter = (root, query, cb) -> {
-            var terms = new ArrayList<jakarta.persistence.criteria.Predicate>();
-            terms.add(root.get("locationId").in(scope.locations()));
-            if (!scope.serviceIds().isEmpty()) terms.add(root.get("serviceId").in(scope.serviceIds()));
-            if (categorySlug != null && !categorySlug.isBlank()) {
-                Set<UUID> matching = scope.serviceIdsByCategory().getOrDefault(categorySlug.trim().toLowerCase(Locale.ROOT), Set.of());
-                if (matching.isEmpty()) terms.add(cb.disjunction()); else terms.add(root.get("serviceId").in(matching));
-            }
-            if (reference != null && !reference.isBlank()) terms.add(cb.like(cb.lower(root.get("bookingReference")), "%" + reference.trim().toLowerCase(Locale.ROOT) + "%"));
-            if (providerId != null) terms.add(cb.equal(root.get("providerId"), providerId));
-            if (status != null) terms.add(cb.equal(root.get("status"), status));
-            if (from != null) terms.add(cb.greaterThanOrEqualTo(root.get("scheduledAt"), from.atStartOfDay(DISPLAY_ZONE).toInstant()));
-            if (to != null) terms.add(cb.lessThan(root.get("scheduledAt"), to.plusDays(1).atStartOfDay(DISPLAY_ZONE).toInstant()));
-            if (Boolean.TRUE.equals(delayed)) terms.add(cb.and(cb.lessThan(root.get("scheduledAt"), java.time.Instant.now()),
-                    root.get("status").in(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.PROVIDER_ASSIGNED,
-                            BookingStatus.PROVIDER_ON_THE_WAY, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.ACTIVE)));
-            return cb.and(terms.toArray(jakarta.persistence.criteria.Predicate[]::new));
-        };
-        Page<Booking> result = bookings.findAll(filter, pageable);
+        List<Criteria> terms = new ArrayList<>();
+        terms.add(Criteria.where("location_id").in(scope.locations()));
+        if (!scope.serviceIds().isEmpty()) terms.add(Criteria.where("service_id").in(scope.serviceIds()));
+        if (categorySlug != null && !categorySlug.isBlank()) {
+            Set<UUID> matching = scope.serviceIdsByCategory().getOrDefault(categorySlug.trim().toLowerCase(Locale.ROOT), Set.of());
+            if (matching.isEmpty()) return Page.empty(pageable);
+            terms.add(Criteria.where("service_id").in(matching));
+        }
+        if (reference != null && !reference.isBlank()) {
+            terms.add(Criteria.where("booking_reference").regex(Pattern.quote(reference.trim()), "i"));
+        }
+        if (providerId != null) terms.add(Criteria.where("provider_id").is(providerId));
+        if (status != null) terms.add(Criteria.where("status").is(status));
+        if (from != null) terms.add(Criteria.where("scheduled_at").gte(from.atStartOfDay(DISPLAY_ZONE).toInstant()));
+        if (to != null) terms.add(Criteria.where("scheduled_at").lt(to.plusDays(1).atStartOfDay(DISPLAY_ZONE).toInstant()));
+        if (Boolean.TRUE.equals(delayed)) {
+            terms.add(Criteria.where("scheduled_at").lt(Instant.now()));
+            terms.add(Criteria.where("status").in(BookingStatus.PENDING, BookingStatus.CONFIRMED,
+                    BookingStatus.PROVIDER_ASSIGNED, BookingStatus.PROVIDER_ON_THE_WAY,
+                    BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.ACTIVE));
+        }
+        Query mongoQuery = new Query(new Criteria().andOperator(terms));
+        long total = mongo.count(mongoQuery, Booking.class);
+        mongoQuery.with(pageable);
+        List<Booking> rows = mongo.find(mongoQuery, Booking.class);
+        Page<Booking> result = PageableExecutionUtils.getPage(rows, pageable, () -> total);
         return result.map(row -> bookingRow(row, scope));
     }
 
@@ -246,18 +260,21 @@ public class ServiceManagerOperationsService {
         Scope scope = scope(managerId, ManagerPermission.SERVICES_VIEW);
         String category = categorySlug == null ? "" : categorySlug.trim().toLowerCase(Locale.ROOT);
         if (!category.isBlank() && !scope.categorySlugs().contains(category)) return Page.empty(pageable);
-        Specification<ServiceOffering> filter = (root, criteria, cb) -> {
-            var terms = new ArrayList<jakarta.persistence.criteria.Predicate>();
-            if (scope.categorySlugs().isEmpty()) return cb.disjunction();
-            terms.add(cb.lower(root.get("categorySlug")).in(scope.categorySlugs()));
-            if (!category.isBlank()) terms.add(cb.equal(cb.lower(root.get("categorySlug")), category));
-            if (query != null && !query.isBlank()) terms.add(cb.like(cb.lower(root.get("name")), "%" + query.trim().toLowerCase(Locale.ROOT) + "%"));
-            return cb.and(terms.toArray(jakarta.persistence.criteria.Predicate[]::new));
-        };
+        if (scope.categorySlugs().isEmpty()) return Page.empty(pageable);
+        List<Criteria> terms = new ArrayList<>();
+        terms.add(Criteria.where("category_slug").in(scope.categorySlugs()));
+        if (!category.isBlank()) terms.add(Criteria.where("category_slug").is(category));
+        if (query != null && !query.isBlank()) {
+            terms.add(Criteria.where("name").regex(Pattern.quote(query.trim()), "i"));
+        }
+        Query mongoQuery = new Query(new Criteria().andOperator(terms));
+        long total = mongo.count(mongoQuery, ServiceOffering.class);
+        mongoQuery.with(pageable);
+        List<ServiceOffering> rows = mongo.find(mongoQuery, ServiceOffering.class);
         Map<UUID, Long> demand = new HashMap<>();
         if (!scope.locations().isEmpty() && !scope.serviceIds().isEmpty()) bookings.findByLocationIdInAndServiceIdIn(scope.locations(), scope.serviceIds())
                 .forEach(item -> demand.merge(item.getServiceId(), 1L, Long::sum));
-        return services.findAll(filter, pageable).map(item -> new ServiceRow(item.getId(), item.getCategorySlug(), item.getName(),
+        return PageableExecutionUtils.getPage(rows, pageable, () -> total).map(item -> new ServiceRow(item.getId(), item.getCategorySlug(), item.getName(),
                 item.getDescription(), item.getPricingMethod(), item.getStartingPrice(), item.getEstimatedMinutes(), item.isActive(), demand.getOrDefault(item.getId(), 0L)));
     }
 
@@ -268,6 +285,7 @@ public class ServiceManagerOperationsService {
                 .orElseThrow(() -> new NotFoundException("Service not found in your assigned category scope."));
         String old = service.getDescription();
         service.updateDescription(description);
+        services.save(service);
         if (!Objects.equals(old, service.getDescription())) audits.save(new AdminAuditRecord(managerId, "MANAGER_SERVICE_DESCRIPTION_UPDATED",
                 "SERVICE", serviceId.toString(), old, service.getDescription(), remoteAddress));
         return new ServiceRow(service.getId(), service.getCategorySlug(), service.getName(), service.getDescription(),

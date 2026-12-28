@@ -10,14 +10,11 @@ import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.payment.api.PaymentAdminDtos.*;
 import com.bashabondhu.payment.domain.*;
 import com.bashabondhu.payment.persistence.*;
-import jakarta.persistence.criteria.Predicate;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -49,22 +46,7 @@ public class PaymentAdminService {
 
     @Transactional(readOnly = true)
     public Page<View> list(String query, PaymentStatus status, boolean failedOnly, boolean awaitingReconciliation, Pageable pageable) {
-        String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        Specification<PaymentTransaction> spec = (root, cq, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (!term.isBlank()) predicates.add(cb.or(cb.like(cb.lower(root.get("transactionId")), "%" + term + "%"),
-                    cb.like(cb.lower(root.get("gatewayReference")), "%" + term + "%")));
-            if (status == PaymentStatus.PAID) predicates.add(root.get("status").in(PaymentStatus.PAID, PaymentStatus.SUCCEEDED));
-            else if (status != null && status != PaymentStatus.UNPAID) predicates.add(cb.equal(root.get("status"), status));
-            if (failedOnly) predicates.add(cb.equal(root.get("status"), PaymentStatus.FAILED));
-            if (awaitingReconciliation) {
-                var sub = cq.subquery(UUID.class); var reconciled = sub.from(PaymentReconciliation.class);
-                sub.select(reconciled.get("paymentId")).where(cb.equal(reconciled.get("paymentId"), root.get("id")));
-                predicates.add(cb.and(root.get("status").in(PaymentStatus.PENDING, PaymentStatus.FAILED), cb.not(cb.exists(sub))));
-            }
-            return cb.and(predicates.toArray(Predicate[]::new));
-        };
-        return payments.findAll(spec, pageable).map(this::view);
+        return payments.search(query, status, failedOnly, awaitingReconciliation, pageable).map(this::view);
     }
 
     @Transactional(readOnly = true) public View detail(UUID id) { return view(require(id)); }

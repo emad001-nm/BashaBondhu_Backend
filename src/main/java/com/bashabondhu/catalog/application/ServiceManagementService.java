@@ -13,14 +13,11 @@ import com.bashabondhu.catalog.persistence.ServicePricingVersionRepository;
 import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
 import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
-import jakarta.persistence.criteria.Predicate;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.time.LocalDate;
@@ -47,20 +44,7 @@ public class ServiceManagementService {
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "admin-service-list")
     public Page<ManagedServiceView> list(String query, String categorySlug, Boolean active, Pageable pageable) {
-        Specification<ServiceOffering> filters = (root, criteria, builder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (categorySlug != null && !categorySlug.isBlank())
-                predicates.add(builder.equal(builder.lower(root.get("categorySlug")), categorySlug.trim().toLowerCase()));
-            if (active != null) predicates.add(builder.equal(root.get("active"), active));
-            if (query != null && !query.isBlank()) {
-                String pattern = "%" + query.trim().toLowerCase() + "%";
-                predicates.add(builder.or(builder.like(builder.lower(root.get("name")), pattern),
-                        builder.like(builder.lower(root.get("slug")), pattern),
-                        builder.like(builder.lower(root.get("categorySlug")), pattern)));
-            }
-            return builder.and(predicates.toArray(Predicate[]::new));
-        };
-        Page<ServiceOffering> page = services.findAll(filters, pageable);
+        Page<ServiceOffering> page = services.search(query, categorySlug, active, pageable);
         List<UUID> ids = page.getContent().stream().map(ServiceOffering::getId).toList();
         if (ids.isEmpty()) return page.map(this::managedView);
 
@@ -75,9 +59,6 @@ public class ServiceManagementService {
         var warranties = new java.util.HashMap<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy>();
         warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today)
                 .forEach(policy -> warranties.put(policy.getServiceId(), policy));
-        var included = taskMap(services.findIncludedTasksForServices(ids));
-        var excluded = taskMap(services.findExcludedTasksForServices(ids));
-        var requirements = taskMap(services.findRequirementsForServices(ids));
 
         return page.map(service -> {
             BigDecimal effectivePrice = prices.getOrDefault(service.getId(), service.getStartingPrice());
@@ -87,17 +68,10 @@ public class ServiceManagementService {
             var warranty = warranties.get(service.getId());
             return new ManagedServiceView(service.getId(), service.getCategorySlug(), service.getName(), service.getSlug(),
                     service.getDescription(), service.getPricingMethod(), effectivePrice, service.getEstimatedMinutes(),
-                    included.getOrDefault(service.getId(), List.of()), excluded.getOrDefault(service.getId(), List.of()),
-                    requirements.getOrDefault(service.getId(), List.of()), warranty != null,
+                    service.getIncludedTasks(), service.getExcludedTasks(), service.getRequirements(), warranty != null,
                     warranty == null ? null : warranty.getDurationDays(), warranty == null ? null : warranty.getTerms(),
                     service.isActive(), service.getCreatedAt(), service.getUpdatedAt());
         });
-    }
-
-    private java.util.Map<UUID, List<String>> taskMap(List<ServiceOfferingRepository.ServiceTaskRow> rows) {
-        var result = new java.util.HashMap<UUID, List<String>>();
-        rows.forEach(row -> result.computeIfAbsent(row.getServiceId(), ignored -> new ArrayList<>()).add(row.getTask()));
-        return result;
     }
 
     @Transactional
@@ -124,6 +98,7 @@ public class ServiceManagementService {
         service.updateDetails(request.categorySlug(), request.name(), request.slug(), request.description(),
                 request.pricingMethod(), service.getStartingPrice(), request.estimatedMinutes(), request.includedTasks(),
                 request.excludedTasks(), request.requirements(), service.isWarrantyEligible());
+        service = services.save(service);
         audits.save(new AdminAuditRecord(actorId, "SERVICE_UPDATED", "SERVICE", id.toString(), previous,
                 describe(service), remoteAddress));
         return managedView(service);
@@ -135,6 +110,7 @@ public class ServiceManagementService {
         if (service.isActive() != request.active()) {
             boolean previous = service.isActive();
             service.setActive(request.active());
+            service = services.save(service);
             audits.save(new AdminAuditRecord(actorId, request.active() ? "SERVICE_ACTIVATED" : "SERVICE_DEACTIVATED",
                     "SERVICE", id.toString(), Boolean.toString(previous),
                     request.active() + ": " + request.reason().trim(), remoteAddress));

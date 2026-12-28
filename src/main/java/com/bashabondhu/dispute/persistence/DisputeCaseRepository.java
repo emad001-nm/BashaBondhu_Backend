@@ -1,3 +1,14 @@
 package com.bashabondhu.dispute.persistence;
-import com.bashabondhu.dispute.domain.*;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
-public interface DisputeCaseRepository extends JpaRepository<DisputeCase,UUID>,JpaSpecificationExecutor<DisputeCase>{long countByStatus(DisputeStatus status);java.util.List<DisputeCase> findByProviderId(UUID providerId);java.util.List<DisputeCase> findByBookingIdIn(java.util.Collection<UUID> bookingIds);}
+
+import com.bashabondhu.dispute.domain.DisputeCase;
+import com.bashabondhu.dispute.domain.DisputeStatus;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+public interface DisputeCaseRepository extends MongoRepository<DisputeCase, UUID>, DisputeCaseRepositoryCustom {
+    long countByStatus(DisputeStatus status);
+    List<DisputeCase> findByProviderId(UUID providerId);
+    List<DisputeCase> findByBookingIdIn(Collection<UUID> bookingIds);
+}

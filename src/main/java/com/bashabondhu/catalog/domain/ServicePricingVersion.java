@@ -1,19 +1,9 @@
 package com.bashabondhu.catalog.domain;
 
-import jakarta.persistence.CollectionTable;
-import jakarta.persistence.Column;
-import jakarta.persistence.ElementCollection;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderColumn;
-import jakarta.persistence.Table;
-import jakarta.persistence.UniqueConstraint;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -21,38 +11,31 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
-@Entity
-@Table(name = "service_pricing_versions",
-        uniqueConstraints = @UniqueConstraint(name = "uk_service_pricing_effective", columnNames = {"service_id", "effective_from"}),
-        indexes = @Index(name = "ix_service_pricing_service_date", columnList = "service_id, effective_from"))
+@Document(collection = "service_pricing_versions")
+@CompoundIndex(name = "uk_service_pricing_effective", def = "{'service_id': 1, 'effective_from': 1}", unique = true)
 public class ServicePricingVersion {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(name = "service_id", nullable = false)
+    @Field("service_id")
     private UUID serviceId;
-    @Column(name = "effective_from", nullable = false)
+    @Field("effective_from")
     private LocalDate effectiveFrom;
-    @Column(name = "default_price", nullable = false, precision = 12, scale = 2)
+    @Field("default_price")
     private BigDecimal defaultPrice;
-    @Column(name = "minimum_price", nullable = false, precision = 12, scale = 2)
+    @Field("minimum_price")
     private BigDecimal minimumPrice;
-    @Column(name = "starting_price", precision = 12, scale = 2)
+    @Field("starting_price")
     private BigDecimal startingPrice;
-    @Column(name = "inspection_fee", precision = 12, scale = 2)
+    @Field("inspection_fee")
     private BigDecimal inspectionFee;
-    @ElementCollection
-    @CollectionTable(name = "service_pricing_additional_charges", joinColumns = @JoinColumn(name = "pricing_version_id"))
-    @OrderColumn(name = "charge_order")
+    @Field("additional_charges")
     private List<PricingAdditionalCharge> additionalCharges = new ArrayList<>();
-    @ElementCollection
-    @CollectionTable(name = "service_pricing_regional_adjustments", joinColumns = @JoinColumn(name = "pricing_version_id"))
-    @OrderColumn(name = "adjustment_order")
+    @Field("regional_adjustments")
     private List<PricingRegionalAdjustment> regionalAdjustments = new ArrayList<>();
-    @Column(name = "created_by", nullable = false)
+    @Field("created_by")
     private UUID createdBy;
-    @Column(nullable = false, length = 500)
     private String reason;
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
 
     protected ServicePricingVersion() {}
@@ -61,6 +44,7 @@ public class ServicePricingVersion {
             BigDecimal minimumPrice, BigDecimal startingPrice, BigDecimal inspectionFee,
             List<PricingAdditionalCharge> additionalCharges,
             List<PricingRegionalAdjustment> regionalAdjustments, UUID createdBy, String reason) {
+        this.id = UUID.randomUUID();
         this.serviceId = serviceId;
         this.effectiveFrom = effectiveFrom;
         this.defaultPrice = defaultPrice;
@@ -71,9 +55,9 @@ public class ServicePricingVersion {
         this.regionalAdjustments = new ArrayList<>(regionalAdjustments);
         this.createdBy = createdBy;
         this.reason = reason;
+        this.createdAt = Instant.now();
     }
 
-    @jakarta.persistence.PrePersist void onCreate() { createdAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getServiceId() { return serviceId; }
     public LocalDate getEffectiveFrom() { return effectiveFrom; }

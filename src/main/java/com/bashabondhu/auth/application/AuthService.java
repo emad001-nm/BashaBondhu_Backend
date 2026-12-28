@@ -77,6 +77,7 @@ public class AuthService {
         if (normalizedPhone != null && !normalizedPhone.equals(user.getPhone()) && users.existsByPhone(normalizedPhone))
             throw new ConflictException("An account already uses this phone number.");
         user.updateProfile(fullName, normalizedPhone);
+        user = users.save(user);
         return accountView(user);
     }
 
@@ -84,6 +85,7 @@ public class AuthService {
     public AuthResponse.AccountView updatePhotoUrl(UUID id, String photoUrl) {
         UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
         user.updatePhotoUrl(photoUrl);
+        user = users.save(user);
         return accountView(user);
     }
 
@@ -93,6 +95,7 @@ public class AuthService {
         if (!passwordEncoder.matches(currentPassword, user.getPasswordHash()))
             throw new BadCredentialsException("Current password is incorrect.");
         user.updatePasswordHash(passwordEncoder.encode(newPassword));
+        users.save(user);
     }
 
     private AuthResponse response(UserAccount user) {

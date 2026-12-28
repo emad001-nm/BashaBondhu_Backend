@@ -1,47 +1,42 @@
 package com.bashabondhu.booking.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "booking_status_history", indexes = @Index(name = "ix_booking_history_booking_time", columnList = "booking_id, occurred_at"))
+@Document(collection = "booking_status_history")
+@CompoundIndex(name = "ix_booking_history_booking_time", def = "{'booking_id': 1, 'occurred_at': -1}")
 public class BookingStatusHistory {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(name = "booking_id", nullable = false)
+    @Field("booking_id")
     private UUID bookingId;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "previous_status", length = 24)
+    @Field("previous_status")
     private BookingStatus previousStatus;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "new_status", nullable = false, length = 24)
+    @Field("new_status")
     private BookingStatus newStatus;
-    @Column(nullable = false, length = 500)
     private String reason;
-    @Column(name = "changed_by", nullable = false)
+    @Field("changed_by")
     private UUID changedBy;
-    @Column(name = "source", nullable = false, length = 32)
     private String source;
-    @Column(name = "occurred_at", nullable = false, updatable = false)
+    @Field("occurred_at")
     private Instant occurredAt;
 
     protected BookingStatusHistory() {}
     public BookingStatusHistory(UUID bookingId, BookingStatus previousStatus, BookingStatus newStatus,
             String reason, UUID changedBy, String source) {
-        this.bookingId = bookingId; this.previousStatus = previousStatus; this.newStatus = newStatus;
-        this.reason = reason; this.changedBy = changedBy; this.source = source;
+        this.id = UUID.randomUUID();
+        this.bookingId = bookingId;
+        this.previousStatus = previousStatus;
+        this.newStatus = newStatus;
+        this.reason = reason;
+        this.changedBy = changedBy;
+        this.source = source;
+        this.occurredAt = Instant.now();
     }
-    @PrePersist void onCreate() { occurredAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getBookingId() { return bookingId; }
     public BookingStatus getPreviousStatus() { return previousStatus; }

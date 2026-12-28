@@ -1,58 +1,42 @@
 package com.bashabondhu.booking.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "customer_addresses", indexes = {
-        @Index(name = "ix_customer_addresses_customer", columnList = "customer_id, created_at")
-})
+@Document(collection = "customer_addresses")
+@CompoundIndex(name = "ix_customer_addresses_customer", def = "{'customer_id': 1, 'created_at': -1}")
 public class CustomerAddress {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-
-    @Column(name = "customer_id", nullable = false)
+    @Field("customer_id")
     private UUID customerId;
-
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
     private AddressLabel label;
-
-    @Column(name = "division_id")
+    @Field("division_id")
     private UUID divisionId;
-
-    @Column(name = "district_id")
+    @Field("district_id")
     private UUID districtId;
-
-    @Column(name = "upazila_id")
+    @Field("upazila_id")
     private UUID upazilaId;
-
-    @Column(name = "area_id")
+    @Field("area_id")
     private UUID areaId;
-
-    @Column(name = "location_id", nullable = false)
+    @Field("location_id")
     private UUID locationId;
-
-    @Column(name = "house_number", length = 120)
+    @Field("house_number")
     private String houseNumber;
-
-    @Column(name = "road_number", length = 120)
+    @Field("road_number")
     private String roadNumber;
-
-    @Column(name = "postal_code", length = 20)
+    @Field("postal_code")
     private String postalCode;
-
-    @Column(name = "directions", length = 400)
     private String directions;
-
-    @Column(name = "formatted_address", nullable = false, length = 500)
+    @Field("formatted_address")
     private String formattedAddress;
-
-    @Column(name = "is_default", nullable = false)
+    @Field("is_default")
     private boolean defaultAddress;
-
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
 
     protected CustomerAddress() {}
@@ -60,6 +44,7 @@ public class CustomerAddress {
     public CustomerAddress(UUID customerId, AddressLabel label, UUID divisionId, UUID districtId,
                            UUID upazilaId, UUID areaId, UUID locationId, String houseNumber,
                            String roadNumber, String postalCode, String directions, String formattedAddress) {
+        this.id = UUID.randomUUID();
         this.customerId = customerId;
         this.label = label == null ? AddressLabel.HOME : label;
         this.divisionId = divisionId;
@@ -72,9 +57,9 @@ public class CustomerAddress {
         this.postalCode = clean(postalCode);
         this.directions = clean(directions);
         this.formattedAddress = formattedAddress.trim();
+        this.createdAt = Instant.now();
     }
 
-    @PrePersist void onCreate() { createdAt = Instant.now(); }
     private static String clean(String v) { return v == null || v.isBlank() ? null : v.trim(); }
 
     public void update(AddressLabel label, UUID divisionId, UUID districtId, UUID upazilaId, UUID areaId,

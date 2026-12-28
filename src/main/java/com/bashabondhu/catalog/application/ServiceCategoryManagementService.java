@@ -51,6 +51,7 @@ public class ServiceCategoryManagementService {
         String before = describe(category);
         category.updateDetails(request.name(), request.slug(), request.description(), request.imageUrl(),
                 request.iconKey(), request.displayOrder());
+        category = categories.save(category);
         audit(actorId, "SERVICE_CATEGORY_UPDATED", category, before, describe(category), remoteAddress);
         return view(category);
     }
@@ -63,6 +64,7 @@ public class ServiceCategoryManagementService {
         if (category.isActive() != active) {
             boolean previous = category.isActive();
             category.setActive(active);
+            category = categories.save(category);
             audit(actorId, active ? "SERVICE_CATEGORY_ACTIVATED" : "SERVICE_CATEGORY_DEACTIVATED", category,
                     Boolean.toString(previous), active + ": " + reason.trim(), remoteAddress);
         }

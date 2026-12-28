@@ -55,7 +55,10 @@ public class CustomerAddressController {
                 req.directions(),
                 req.formattedAddress()
         ));
-        if (addresses.findByCustomerIdOrderByCreatedAtDesc(customerId).size() == 1) saved.markDefault(true);
+        if (addresses.findByCustomerIdOrderByCreatedAtDesc(customerId).size() == 1) {
+            saved.markDefault(true);
+            saved = addresses.save(saved);
+        }
         return view(saved);
     }
 
@@ -68,6 +71,7 @@ public class CustomerAddressController {
                 .orElseThrow(() -> new NotFoundException("Address not found."));
         existing.update(req.label(), req.divisionId(), req.districtId(), req.upazilaId(), req.areaId(),
                 req.locationId(), req.houseNumber(), req.roadNumber(), req.postalCode(), req.directions(), req.formattedAddress());
+        existing = addresses.save(existing);
         return view(existing);
     }
 
@@ -76,7 +80,10 @@ public class CustomerAddressController {
     public AddressView setDefault(@AuthenticationPrincipal UUID customerId, @PathVariable UUID id) {
         CustomerAddress selected = addresses.findByIdAndCustomerId(id, customerId)
                 .orElseThrow(() -> new NotFoundException("Address not found."));
-        addresses.findByCustomerIdOrderByCreatedAtDesc(customerId).forEach(address -> address.markDefault(address.getId().equals(id)));
+        List<CustomerAddress> all = addresses.findByCustomerIdOrderByCreatedAtDesc(customerId);
+        all.forEach(address -> address.markDefault(address.getId().equals(id)));
+        addresses.saveAll(all);
+        selected.markDefault(true);
         return view(selected);
     }
 
@@ -89,7 +96,10 @@ public class CustomerAddressController {
         boolean removedDefault = existing.isDefaultAddress();
         addresses.delete(existing);
         if (removedDefault) addresses.findByCustomerIdOrderByCreatedAtDesc(customerId).stream().findFirst()
-                .ifPresent(address -> address.markDefault(true));
+                .ifPresent(address -> {
+                    address.markDefault(true);
+                    addresses.save(address);
+                });
     }
 
     private AddressView view(CustomerAddress a) {

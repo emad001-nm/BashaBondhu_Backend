@@ -1,6 +1,10 @@
 package com.bashabondhu.admin.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.security.core.Authentication;
@@ -8,42 +12,42 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
-@Entity
-@Table(name = "admin_audit_logs", indexes = {
-        @Index(name = "ix_admin_audit_actor_time", columnList = "actor_id, occurred_at"),
-        @Index(name = "ix_admin_audit_role_time", columnList = "actor_role, occurred_at"),
-        @Index(name = "ix_admin_audit_action_time", columnList = "action_type, occurred_at"),
-        @Index(name = "ix_admin_audit_entity_time", columnList = "entity_type, entity_id, occurred_at")
+@Document(collection = "admin_audit_logs")
+@CompoundIndexes({
+        @CompoundIndex(name = "ix_admin_audit_actor_time", def = "{'actor_id': 1, 'occurred_at': -1}"),
+        @CompoundIndex(name = "ix_admin_audit_role_time", def = "{'actor_role': 1, 'occurred_at': -1}"),
+        @CompoundIndex(name = "ix_admin_audit_action_time", def = "{'action_type': 1, 'occurred_at': -1}"),
+        @CompoundIndex(name = "ix_admin_audit_entity_time", def = "{'entity_type': 1, 'entity_id': 1, 'occurred_at': -1}")
 })
 public class AdminAuditRecord {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "actor_id", nullable = false, updatable = false)
+    @Field("actor_id")
     private UUID actorId;
-    @Column(name = "actor_role", length = 32, updatable = false)
+    @Field("actor_role")
     private String actorRole;
-    @Column(name = "action_type", nullable = false, length = 80, updatable = false)
+    @Field("action_type")
     private String actionType;
-    @Column(name = "entity_type", nullable = false, length = 80, updatable = false)
+    @Field("entity_type")
     private String entityType;
-    @Column(name = "entity_id", nullable = false, length = 64, updatable = false)
+    @Field("entity_id")
     private String entityId;
-    @Column(name = "previous_value", length = 2000, updatable = false)
+    @Field("previous_value")
     private String previousValue;
-    @Column(name = "new_value", length = 2000, updatable = false)
+    @Field("new_value")
     private String newValue;
-    @Column(name = "remote_address", length = 64, updatable = false)
+    @Field("remote_address")
     private String remoteAddress;
-    @Column(name = "user_agent", length = 300, updatable = false)
+    @Field("user_agent")
     private String userAgent;
-    @Column(name = "occurred_at", nullable = false, updatable = false)
+    @Field("occurred_at")
     private Instant occurredAt;
 
     protected AdminAuditRecord() {}
 
     public AdminAuditRecord(UUID actorId, String actionType, String entityType, String entityId,
                             String previousValue, String newValue, String remoteAddress) {
+        this.id = UUID.randomUUID();
         this.actorId = actorId;
         this.actionType = actionType;
         this.entityType = entityType;
@@ -53,11 +57,9 @@ public class AdminAuditRecord {
         this.remoteAddress = remoteAddress;
         this.actorRole = currentActorRole();
         this.userAgent = currentUserAgent();
+        this.occurredAt = Instant.now();
     }
 
-    @PrePersist void onCreate() { occurredAt = Instant.now(); }
-    @PreUpdate void rejectUpdate() { throw new IllegalStateException("Audit records are append-only."); }
-    @PreRemove void rejectRemoval() { throw new IllegalStateException("Audit records cannot be deleted through the application."); }
     private static String currentActorRole() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || authentication.getAuthorities() == null) return null;
@@ -65,6 +67,7 @@ public class AdminAuditRecord {
                 .filter(authority -> authority.startsWith("ROLE_"))
                 .map(authority -> authority.substring("ROLE_".length())).findFirst().orElse(null);
     }
+
     private static String currentUserAgent() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes requestAttributes) {
             String value = requestAttributes.getRequest().getHeader("User-Agent");
@@ -73,6 +76,7 @@ public class AdminAuditRecord {
         }
         return null;
     }
+
     public UUID getId() { return id; }
     public UUID getActorId() { return actorId; }
     public String getActorRole() { return actorRole; }

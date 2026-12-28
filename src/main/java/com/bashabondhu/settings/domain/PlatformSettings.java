@@ -1,33 +1,31 @@
 package com.bashabondhu.settings.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.Id;
-import jakarta.persistence.Table;
-import jakarta.persistence.Version;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Version;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "platform_settings")
+@Document(collection = "platform_settings")
 public class PlatformSettings {
-    @Id @Column(length = 32) private String id;
-    @Column(name = "platform_name", nullable = false, length = 120) private String platformName;
-    @Column(name = "logo_url", length = 1000) private String logoUrl;
-    @Column(name = "homepage_hero_image_url", length = 1000) private String homepageHeroImageUrl;
-    @Column(name = "contact_email", length = 254) private String contactEmail;
-    @Column(name = "support_phone", length = 30) private String supportPhone;
-    @Column(name = "default_language", nullable = false, length = 12) private String defaultLanguage;
-    @Column(name = "default_currency", nullable = false, length = 3) private String defaultCurrency;
-    @Column(nullable = false, length = 64) private String timezone;
-    @Column(name = "cancellation_policy", nullable = false, columnDefinition = "TEXT") private String cancellationPolicy;
-    @Column(name = "provider_verification_policy", nullable = false, columnDefinition = "TEXT") private String providerVerificationPolicy;
-    @Column(name = "maintenance_mode", nullable = false) private boolean maintenanceMode;
-    @Column(name = "privacy_policy", nullable = false, columnDefinition = "TEXT") private String privacyPolicy;
-    @Column(name = "terms_and_conditions", nullable = false, columnDefinition = "TEXT") private String termsAndConditions;
-    @Column(name = "updated_by") private UUID updatedBy;
-    @Column(name = "updated_at", nullable = false) private Instant updatedAt;
-    @Version private long version;
+    @Id private String id;
+    @Field("platform_name") private String platformName;
+    @Field("logo_url") private String logoUrl;
+    @Field("homepage_hero_image_url") private String homepageHeroImageUrl;
+    @Field("contact_email") private String contactEmail;
+    @Field("support_phone") private String supportPhone;
+    @Field("default_language") private String defaultLanguage;
+    @Field("default_currency") private String defaultCurrency;
+    private String timezone;
+    @Field("cancellation_policy") private String cancellationPolicy;
+    @Field("provider_verification_policy") private String providerVerificationPolicy;
+    @Field("maintenance_mode") private boolean maintenanceMode;
+    @Field("privacy_policy") private String privacyPolicy;
+    @Field("terms_and_conditions") private String termsAndConditions;
+    @Field("updated_by") private UUID updatedBy;
+    @Field("updated_at") private Instant updatedAt;
+    @Version private Long version;
 
     protected PlatformSettings() {}
 

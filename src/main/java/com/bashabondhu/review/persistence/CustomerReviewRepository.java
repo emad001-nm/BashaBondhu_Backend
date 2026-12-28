@@ -1,11 +1,21 @@
 package com.bashabondhu.review.persistence;
-import com.bashabondhu.review.domain.CustomerReview;import com.bashabondhu.review.domain.ReviewVisibility;import java.time.Instant;import java.util.List;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.JpaSpecificationExecutor;import org.springframework.data.jpa.repository.Query;import org.springframework.data.repository.query.Param;
-public interface CustomerReviewRepository extends JpaRepository<CustomerReview,UUID>,JpaSpecificationExecutor<CustomerReview>{
- interface ServiceReviewSummary { UUID getServiceId(); Double getAverageRating(); Long getReviewCount(); }
- interface ProviderReviewSummary { UUID getProviderId(); Double getAverageRating(); Long getReviewCount(); }
- @Query("select r.serviceId as serviceId, avg(r.rating) as averageRating, count(r) as reviewCount from CustomerReview r where r.visibility = :visibility group by r.serviceId")
- List<ServiceReviewSummary> summarizeByService(@Param("visibility") ReviewVisibility visibility);
- @Query("select r.providerId as providerId, avg(r.rating) as averageRating, count(r) as reviewCount from CustomerReview r where r.providerId in :providerIds and r.visibility = :visibility group by r.providerId")
- List<ProviderReviewSummary> summarizeByProviders(@Param("providerIds") java.util.Collection<UUID> providerIds, @Param("visibility") ReviewVisibility visibility);
- List<CustomerReview> findByServiceIdAndVisibilityOrderByCreatedAtDesc(UUID serviceId, ReviewVisibility visibility);
- long countByVisibility(ReviewVisibility visibility);long countByCustomerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(UUID customerId,Instant from,Instant to);List<CustomerReview> findByProviderIdAndVisibility(UUID providerId,ReviewVisibility visibility);List<CustomerReview> findByProviderIdInAndVisibility(java.util.Collection<UUID> providerIds,ReviewVisibility visibility);List<CustomerReview> findTop12ByVisibilityAndRatingGreaterThanEqualOrderByCreatedAtDesc(ReviewVisibility visibility,int minRating);@Query(value="select count(*) from (select customer_id from customer_reviews where created_at>=:since group by customer_id having count(*)>=:minimum) flagged join customer_reviews r on r.customer_id=flagged.customer_id where r.created_at>=:since",nativeQuery=true)long countBurstFlagged(@Param("since")Instant since,@Param("minimum")int minimum);}
+
+import com.bashabondhu.review.domain.CustomerReview;
+import com.bashabondhu.review.domain.ReviewVisibility;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.time.Instant;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+
+public interface CustomerReviewRepository extends MongoRepository<CustomerReview, UUID>, CustomerReviewRepositoryCustom {
+    interface ServiceReviewSummary { UUID getServiceId(); Double getAverageRating(); Long getReviewCount(); }
+    interface ProviderReviewSummary { UUID getProviderId(); Double getAverageRating(); Long getReviewCount(); }
+
+    List<CustomerReview> findByServiceIdAndVisibilityOrderByCreatedAtDesc(UUID serviceId, ReviewVisibility visibility);
+    long countByVisibility(ReviewVisibility visibility);
+    long countByCustomerIdAndCreatedAtGreaterThanEqualAndCreatedAtLessThan(UUID customerId, Instant from, Instant to);
+    List<CustomerReview> findByProviderIdAndVisibility(UUID providerId, ReviewVisibility visibility);
+    List<CustomerReview> findByProviderIdInAndVisibility(Collection<UUID> providerIds, ReviewVisibility visibility);
+    List<CustomerReview> findTop12ByVisibilityAndRatingGreaterThanEqualOrderByCreatedAtDesc(ReviewVisibility visibility, int minRating);
+}

@@ -1,3 +1,15 @@
 package com.bashabondhu.support.persistence;
-import com.bashabondhu.support.domain.*;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.JpaSpecificationExecutor;import java.util.*;
-public interface SupportTicketRepository extends JpaRepository<SupportTicket,UUID>,JpaSpecificationExecutor<SupportTicket>{long countByStatus(SupportTicketStatus status);long countByEscalatedTrue();List<SupportTicket> findAllByOrderByCreatedAtDesc();List<SupportTicket> findByRequesterIdOrderByCreatedAtDesc(UUID requesterId);List<SupportTicket> findAllByAssignedAgentId(UUID agentId);}
+
+import com.bashabondhu.support.domain.SupportTicket;
+import com.bashabondhu.support.domain.SupportTicketStatus;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.util.List;
+import java.util.UUID;
+
+public interface SupportTicketRepository extends MongoRepository<SupportTicket, UUID>, SupportTicketRepositoryCustom {
+    long countByStatus(SupportTicketStatus status);
+    long countByEscalatedTrue();
+    List<SupportTicket> findAllByOrderByCreatedAtDesc();
+    List<SupportTicket> findByRequesterIdOrderByCreatedAtDesc(UUID requesterId);
+    List<SupportTicket> findAllByAssignedAgentId(UUID agentId);
+}

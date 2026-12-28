@@ -1,6 +1,8 @@
 package com.bashabondhu.provider.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.net.URI;
 import java.time.DayOfWeek;
 import java.time.Instant;
@@ -8,59 +10,42 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
 
-@Entity
-@Table(name = "provider_public_profiles")
+@Document(collection = "provider_public_profiles")
 public class ProviderPublicProfile {
     @Id
-    @Column(name = "provider_id", nullable = false, updatable = false)
     private UUID providerId;
 
-    @Column(name = "display_name", length = 120)
+    @Field("display_name")
     private String displayName;
 
-    @Column(name = "photo_url", length = 1000)
+    @Field("photo_url")
     private String photoUrl;
 
-    @Column(name = "introduction", length = 2000)
     private String introduction;
 
-    @Column(name = "years_of_experience")
+    @Field("years_of_experience")
     private Integer yearsOfExperience;
 
-    @Column(name = "education_training", length = 2000)
+    @Field("education_training")
     private String educationTraining;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "provider_profile_languages", joinColumns = @JoinColumn(name = "provider_id"))
-    @OrderColumn(name = "language_order")
-    @Column(name = "language", nullable = false, length = 50)
     private List<String> languages = new ArrayList<>();
 
-    @Column(name = "booking_available", nullable = false)
+    @Field("booking_available")
     private boolean bookingAvailable = true;
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "provider_profile_skills", joinColumns = @JoinColumn(name = "provider_id"))
-    @OrderColumn(name = "skill_order")
-    @Column(name = "skill", nullable = false, length = 80)
     private List<String> skills = new ArrayList<>();
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "provider_profile_schedule", joinColumns = @JoinColumn(name = "provider_id"))
-    @OrderColumn(name = "slot_order")
+    @Field("working_schedule")
     private List<WorkingScheduleSlot> workingSchedule = new ArrayList<>();
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "provider_profile_blocked_dates", joinColumns = @JoinColumn(name = "provider_id"))
-    @OrderColumn(name = "date_order")
+    @Field("blocked_dates")
     private List<BlockedDate> blockedDates = new ArrayList<>();
 
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "provider_profile_portfolio", joinColumns = @JoinColumn(name = "provider_id"))
-    @OrderColumn(name = "item_order")
+    @Field("portfolio_images")
     private List<PortfolioImage> portfolioImages = new ArrayList<>();
 
-    @Column(name = "updated_at", nullable = false)
+    @Field("updated_at")
     private Instant updatedAt;
 
     protected ProviderPublicProfile() {}
@@ -184,12 +169,6 @@ public class ProviderPublicProfile {
         this.updatedAt = Instant.now();
     }
 
-    @PrePersist
-    @PreUpdate
-    void touch() {
-        updatedAt = Instant.now();
-    }
-
     private static String cleanOptional(String value, int maxLen, String label) {
         if (value == null || value.isBlank()) return null;
         String trimmed = value.trim();
@@ -227,28 +206,22 @@ public class ProviderPublicProfile {
     public List<PortfolioImage> getPortfolioImages() { return List.copyOf(portfolioImages); }
     public boolean reviewPortfolio(UUID itemId, PortfolioReviewStatus status, String reason) {
         for (PortfolioImage item : portfolioImages) {
-            if (itemId.equals(item.getItemId())) { item.review(status, reason); return true; }
+            if (itemId.equals(item.getItemId())) {
+                item.review(status, reason);
+                this.updatedAt = Instant.now();
+                return true;
+            }
         }
         return false;
     }
     public Instant getUpdatedAt() { return updatedAt; }
 
-    @Embeddable
     public static class WorkingScheduleSlot {
-        @Enumerated(EnumType.STRING)
-        @Column(name = "day_of_week", nullable = false, length = 12)
         private DayOfWeek dayOfWeek;
-
-        @Column(name = "start_time")
         private LocalTime startTime;
-
-        @Column(name = "end_time")
         private LocalTime endTime;
-
-        @Column(name = "break_start") private LocalTime breakStart;
-        @Column(name = "break_end") private LocalTime breakEnd;
-
-        @Column(name = "active", nullable = false)
+        private LocalTime breakStart;
+        private LocalTime breakEnd;
         private boolean active;
 
         protected WorkingScheduleSlot() {}
@@ -275,29 +248,32 @@ public class ProviderPublicProfile {
         public boolean isActive() { return active; }
     }
 
-    @Embeddable
     public static class BlockedDate {
-        @Column(name = "blocked_date", nullable = false) private LocalDate date;
-        @Column(name = "is_holiday", nullable = false) private boolean holiday;
-        @Column(name = "availability_note", length = 100) private String label;
+        private LocalDate date;
+        private boolean holiday;
+        private String label;
+
         protected BlockedDate() {}
-        public BlockedDate(LocalDate date, boolean holiday, String label) { this.date=date;this.holiday=holiday;this.label=label; }
+        public BlockedDate(LocalDate date, boolean holiday, String label) {
+            this.date = date;
+            this.holiday = holiday;
+            this.label = label;
+        }
         public LocalDate getDate() { return date; }
         public boolean isHoliday() { return holiday; }
         public String getLabel() { return label; }
     }
 
-    @Embeddable
     public static class PortfolioImage {
-        @Column(name = "item_id", nullable = false) private UUID itemId;
-        @Column(name = "image_url", nullable = false, length = 1000) private String imageUrl;
-        @Column(name = "project_title", length = 120) private String title;
-        @Column(name = "project_description", length = 1000) private String description;
-        @Column(name = "service_category", length = 120) private String serviceCategory;
-        @Column(name = "completed_at") private LocalDate completedAt;
-        @Enumerated(EnumType.STRING) @Column(name = "review_status", length = 16) private PortfolioReviewStatus reviewStatus;
-        @Column(name = "rejection_reason", length = 500) private String rejectionReason;
-        @Column(name = "caption", length = 180) private String caption;
+        private UUID itemId;
+        private String imageUrl;
+        private String title;
+        private String description;
+        private String serviceCategory;
+        private LocalDate completedAt;
+        private PortfolioReviewStatus reviewStatus;
+        private String rejectionReason;
+        private String caption;
 
         protected PortfolioImage() {}
         public PortfolioImage(String imageUrl, String caption) {
@@ -312,8 +288,12 @@ public class ProviderPublicProfile {
                 String serviceCategory, LocalDate completedAt, String caption,
                 PortfolioReviewStatus reviewStatus, String rejectionReason) {
             this.itemId = itemId == null ? UUID.randomUUID() : itemId;
-            this.imageUrl = imageUrl; this.title = title; this.description = description;
-            this.serviceCategory = serviceCategory; this.completedAt = completedAt; this.caption = caption;
+            this.imageUrl = imageUrl;
+            this.title = title;
+            this.description = description;
+            this.serviceCategory = serviceCategory;
+            this.completedAt = completedAt;
+            this.caption = caption;
             this.reviewStatus = reviewStatus == null ? PortfolioReviewStatus.PENDING : reviewStatus;
             this.rejectionReason = rejectionReason;
         }
@@ -322,7 +302,10 @@ public class ProviderPublicProfile {
                     && Objects.equals(this.description, description) && Objects.equals(serviceCategory, category)
                     && Objects.equals(completedAt, date);
         }
-        void review(PortfolioReviewStatus status, String reason) { this.reviewStatus = status; this.rejectionReason = reason; }
+        void review(PortfolioReviewStatus status, String reason) {
+            this.reviewStatus = status;
+            this.rejectionReason = reason;
+        }
         public UUID getItemId() { return itemId; }
         public String getImageUrl() { return imageUrl; }
         public String getCaption() { return caption; }

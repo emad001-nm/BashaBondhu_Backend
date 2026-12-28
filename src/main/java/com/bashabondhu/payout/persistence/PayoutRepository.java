@@ -1,3 +1,12 @@
 package com.bashabondhu.payout.persistence;
-import com.bashabondhu.payout.domain.*;import java.math.BigDecimal;import java.util.Collection;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.JpaSpecificationExecutor;import org.springframework.data.jpa.repository.Query;import org.springframework.data.repository.query.Param;
-public interface PayoutRepository extends JpaRepository<PayoutRequest,UUID>,JpaSpecificationExecutor<PayoutRequest>{long countByStatus(PayoutStatus status);java.util.List<PayoutRequest> findByProviderIdOrderByCreatedAtDesc(UUID providerId);@Query("select coalesce(sum(p.amount),0) from PayoutRequest p where p.providerId=:provider and p.currency=:currency and p.status in :statuses")BigDecimal sumForProvider(@Param("provider")UUID providerId,@Param("currency")String currency,@Param("statuses")Collection<PayoutStatus> statuses);}
+
+import com.bashabondhu.payout.domain.PayoutRequest;
+import com.bashabondhu.payout.domain.PayoutStatus;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.util.List;
+import java.util.UUID;
+
+public interface PayoutRepository extends MongoRepository<PayoutRequest, UUID>, PayoutRepositoryCustom {
+    long countByStatus(PayoutStatus status);
+    List<PayoutRequest> findByProviderIdOrderByCreatedAtDesc(UUID providerId);
+}

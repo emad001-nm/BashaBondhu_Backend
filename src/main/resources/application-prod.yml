@@ -1,37 +1,18 @@
 spring:
-  datasource:
-    url: ${DB_URL}
-    username: ${DB_USERNAME}
-    password: ${DB_PASSWORD}
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      maximum-pool-size: ${DB_POOL_MAX_SIZE:12}
-      minimum-idle: ${DB_POOL_MIN_IDLE:4}
-      connection-timeout: ${DB_CONNECTION_TIMEOUT_MS:10000}
-      idle-timeout: ${DB_IDLE_TIMEOUT_MS:600000}
-      max-lifetime: ${DB_MAX_LIFETIME_MS:1800000}
-      keepalive-time: ${DB_KEEPALIVE_TIME_MS:300000}
-      validation-timeout: 5000
-      data-source-properties:
-        cachePrepStmts: true
-        prepStmtCacheSize: 250
-        prepStmtCacheSqlLimit: 2048
-        useServerPrepStmts: true
-        rewriteBatchedStatements: true
-        cacheResultSetMetadata: true
-        cacheServerConfiguration: true
-        elideSetAutoCommits: true
-        maintainTimeStats: false
-  jpa:
-    hibernate:
-      ddl-auto: validate
   data:
+    mongodb:
+      uri: ${MONGODB_URI}
+      uuid-representation: standard
+      auto-index-creation: true
     redis:
       url: ${REDIS_URL}
       timeout: ${REDIS_TIMEOUT:2s}
       connect-timeout: ${REDIS_CONNECT_TIMEOUT:2s}
 
 app:
+  mongodb:
+    # Default true in production (use MongoDB Atlas or a Replica Set).
+    transactions-enabled: ${MONGODB_TRANSACTIONS_ENABLED:true}
   bootstrap-customer:
     enabled: false
   bootstrap-admin:

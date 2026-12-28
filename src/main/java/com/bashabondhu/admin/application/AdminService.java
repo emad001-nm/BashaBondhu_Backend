@@ -16,12 +16,10 @@ import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.security.AuthAuthorityCache;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
-import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.HashMap;
@@ -140,23 +138,7 @@ public class AdminService {
 
     @Transactional(readOnly = true)
     public Page<AdminUserView> users(String search, Role role, AccountStatus status, Pageable pageable) {
-        Specification<UserAccount> specification = (root, query, builder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (role != null) predicates.add(builder.equal(root.get("role"), role));
-            if (status != null) predicates.add(builder.equal(root.get("status"), status));
-            if (search != null && !search.isBlank()) {
-                String pattern = "%" + search.trim().toLowerCase() + "%";
-                List<Predicate> matches = new ArrayList<>(List.of(
-                        builder.like(builder.lower(root.get("fullName")), pattern),
-                        builder.like(builder.lower(root.get("email")), pattern),
-                        builder.like(builder.lower(root.get("phone")), pattern)));
-                try { matches.add(builder.equal(root.get("id"), UUID.fromString(search.trim()))); }
-                catch (IllegalArgumentException ignored) { /* Name/email/phone search remains available. */ }
-                predicates.add(builder.or(matches.toArray(Predicate[]::new)));
-            }
-            return builder.and(predicates.toArray(Predicate[]::new));
-        };
-        return users.findAll(specification, pageable).map(this::toView);
+        return users.search(search, role, status, pageable).map(this::toView);
     }
 
     @Transactional(readOnly = true)
@@ -231,22 +213,8 @@ public class AdminService {
     @Transactional(readOnly = true)
     public Page<AdminAuditView> auditLog(UUID actorId, String actorRole, String actionType, String entityType,
                                          String entityId, Instant from, Instant to, Pageable pageable) {
-        Specification<AdminAuditRecord> specification = (root, query, builder) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (actorId != null) predicates.add(builder.equal(root.get("actorId"), actorId));
-            if (actorRole != null && !actorRole.isBlank()) predicates.add(builder.equal(
-                    builder.lower(root.get("actorRole")), actorRole.trim().toLowerCase()));
-            if (actionType != null && !actionType.isBlank()) predicates.add(builder.like(
-                    builder.lower(root.get("actionType")), "%" + actionType.trim().toLowerCase() + "%"));
-            if (entityType != null && !entityType.isBlank()) predicates.add(builder.equal(
-                    builder.lower(root.get("entityType")), entityType.trim().toLowerCase()));
-            if (entityId != null && !entityId.isBlank()) predicates.add(builder.like(
-                    builder.lower(root.get("entityId")), "%" + entityId.trim().toLowerCase() + "%"));
-            if (from != null) predicates.add(builder.greaterThanOrEqualTo(root.get("occurredAt"), from));
-            if (to != null) predicates.add(builder.lessThan(root.get("occurredAt"), to));
-            return builder.and(predicates.toArray(Predicate[]::new));
-        };
-        return audits.findAll(specification, pageable).map(this::toView);
+        return audits.search(actorId, actorRole, actionType, entityType, entityId, from, to, pageable)
+                .map(this::toView);
     }
 
     private AdminUserView toView(UserAccount user) {

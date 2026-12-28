@@ -2,12 +2,12 @@ package com.bashabondhu.location.persistence;
 
 import com.bashabondhu.location.domain.LocationLevel;
 import com.bashabondhu.location.domain.LocationNode;
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface LocationRepository extends JpaRepository<LocationNode, UUID> {
+public interface LocationRepository extends MongoRepository<LocationNode, UUID> {
     List<LocationNode> findAllByOrderByLevelAscNameAsc();
     List<LocationNode> findByParentIdOrderByNameAsc(UUID parentId);
     List<LocationNode> findByParentIdIsNullOrderByNameAsc();

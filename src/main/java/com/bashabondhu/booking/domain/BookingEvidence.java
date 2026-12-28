@@ -1,23 +1,55 @@
 package com.bashabondhu.booking.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name="booking_evidence", indexes=@Index(name="ix_booking_evidence_booking_stage", columnList="booking_id,stage,uploaded_at"), uniqueConstraints=@UniqueConstraint(name="uk_booking_evidence_key",columnNames="storage_key"))
+@Document(collection = "booking_evidence")
+@CompoundIndex(name = "ix_booking_evidence_booking_stage", def = "{'booking_id': 1, 'stage': 1, 'uploaded_at': 1}")
 public class BookingEvidence {
-    @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
-    @Column(name="booking_id",nullable=false) private UUID bookingId;
-    @Column(name="uploaded_by",nullable=false) private UUID uploadedBy;
-    @Enumerated(EnumType.STRING) @Column(nullable=false,length=24) private BookingEvidenceStage stage;
-    @Column(name="storage_key",nullable=false,length=500) private String storageKey;
-    @Column(name="original_filename",nullable=false,length=240) private String originalFilename;
-    @Column(name="content_type",nullable=false,length=100) private String contentType;
-    @Column(name="size_bytes",nullable=false) private long sizeBytes;
-    @Column(name="uploaded_at",nullable=false,updatable=false) private Instant uploadedAt;
+    @Id
+    private UUID id;
+    @Field("booking_id")
+    private UUID bookingId;
+    @Field("uploaded_by")
+    private UUID uploadedBy;
+    private BookingEvidenceStage stage;
+    @Field("storage_key")
+    @Indexed(name = "uk_booking_evidence_key", unique = true)
+    private String storageKey;
+    @Field("original_filename")
+    private String originalFilename;
+    @Field("content_type")
+    private String contentType;
+    @Field("size_bytes")
+    private long sizeBytes;
+    @Field("uploaded_at")
+    private Instant uploadedAt;
+
     protected BookingEvidence() {}
-    public BookingEvidence(UUID bookingId,UUID uploadedBy,BookingEvidenceStage stage,String storageKey,String originalFilename,String contentType,long sizeBytes){this.bookingId=bookingId;this.uploadedBy=uploadedBy;this.stage=stage;this.storageKey=storageKey;this.originalFilename=originalFilename;this.contentType=contentType;this.sizeBytes=sizeBytes;}
-    @PrePersist void create(){uploadedAt=Instant.now();}
-    public UUID getId(){return id;} public UUID getBookingId(){return bookingId;} public UUID getUploadedBy(){return uploadedBy;} public BookingEvidenceStage getStage(){return stage;} public String getStorageKey(){return storageKey;} public String getOriginalFilename(){return originalFilename;} public String getContentType(){return contentType;} public long getSizeBytes(){return sizeBytes;} public Instant getUploadedAt(){return uploadedAt;}
+    public BookingEvidence(UUID bookingId, UUID uploadedBy, BookingEvidenceStage stage, String storageKey,
+                           String originalFilename, String contentType, long sizeBytes) {
+        this.id = UUID.randomUUID();
+        this.bookingId = bookingId;
+        this.uploadedBy = uploadedBy;
+        this.stage = stage;
+        this.storageKey = storageKey;
+        this.originalFilename = originalFilename;
+        this.contentType = contentType;
+        this.sizeBytes = sizeBytes;
+        this.uploadedAt = Instant.now();
+    }
+    public UUID getId() { return id; }
+    public UUID getBookingId() { return bookingId; }
+    public UUID getUploadedBy() { return uploadedBy; }
+    public BookingEvidenceStage getStage() { return stage; }
+    public String getStorageKey() { return storageKey; }
+    public String getOriginalFilename() { return originalFilename; }
+    public String getContentType() { return contentType; }
+    public long getSizeBytes() { return sizeBytes; }
+    public Instant getUploadedAt() { return uploadedAt; }
 }

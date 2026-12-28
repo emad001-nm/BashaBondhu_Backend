@@ -63,7 +63,7 @@ public class RoleManagementService {
 
     @Transactional public void delete(UUID actor, UUID id, String reason, String remoteAddress) {
         AccessRole role = roles.findById(id).orElseThrow(() -> new NotFoundException("Role not found."));
-        if (assignments.existsByRole_Id(id)) throw new ConflictException("Remove this role from assigned users before deleting it.");
+        if (assignments.existsByRoleId(id)) throw new ConflictException("Remove this role from assigned users before deleting it.");
         String before = describe(role, null);
         roles.delete(role);
         audit(actor, "ROLE_DELETED", "ACCESS_ROLE", id.toString(), before, "deleted; reason=" + reason.trim(), remoteAddress);
@@ -71,18 +71,31 @@ public class RoleManagementService {
 
     public UserRoleView userRoles(UUID userId) {
         if (!users.existsById(userId)) throw new NotFoundException("User not found.");
-        return new UserRoleView(userId, assignments.findByUser_IdOrderByAssignedAtDesc(userId).stream().map(a ->
-                new AssignmentView(a.getRole().getId(), a.getRole().getName(), a.getRole().getPermissions(), a.getAssignedAt(), a.getAssignedBy())).toList());
+        List<UserAccessRole> assigned = assignments.findByUserIdOrderByAssignedAtDesc(userId);
+        Map<UUID, AccessRole> roleMap = new HashMap<>();
+        if (!assigned.isEmpty()) {
+            List<UUID> roleIds = assigned.stream().map(UserAccessRole::getRoleId).distinct().toList();
+            roles.findAllById(roleIds).forEach(r -> roleMap.put(r.getId(), r));
+        }
+        List<AssignmentView> views = assigned.stream()
+                .map(a -> {
+                    AccessRole r = roleMap.get(a.getRoleId());
+                    if (r == null) return null;
+                    return new AssignmentView(r.getId(), r.getName(), r.getPermissions(), a.getAssignedAt(), a.getAssignedBy());
+                })
+                .filter(Objects::nonNull)
+                .toList();
+        return new UserRoleView(userId, views);
     }
 
     @Transactional public UserRoleView assign(UUID actor, UUID userId, AssignmentRequest request, String remoteAddress) {
-        var user = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
+        if (!users.existsById(userId)) throw new NotFoundException("User not found.");
         AccessRole role = roles.findById(request.roleId()).orElseThrow(() -> new NotFoundException("Role not found."));
-        boolean alreadyAssigned = assignments.existsByUser_IdAndRole_Id(userId, role.getId());
+        boolean alreadyAssigned = assignments.existsByUserIdAndRoleId(userId, role.getId());
         if (request.assigned() && !alreadyAssigned) {
-            assignments.save(new UserAccessRole(user, role, actor));
+            assignments.save(new UserAccessRole(userId, role.getId(), actor));
         } else if (!request.assigned() && alreadyAssigned) {
-            assignments.deleteByUser_IdAndRole_Id(userId, role.getId());
+            assignments.deleteByUserIdAndRoleId(userId, role.getId());
         }
         String action = request.assigned() ? "ROLE_ASSIGNED_TO_USER" : "ROLE_REVOKED_FROM_USER";
         authorityCache.evict(userId);
@@ -91,7 +104,7 @@ public class RoleManagementService {
         return userRoles(userId);
     }
 
-    private RoleView view(AccessRole role) { return new RoleView(role.getId(), role.getName(), role.getDescription(), role.getPermissions(), assignments.countByRole_Id(role.getId()), role.getCreatedAt(), role.getUpdatedAt()); }
+    private RoleView view(AccessRole role) { return new RoleView(role.getId(), role.getName(), role.getDescription(), role.getPermissions(), assignments.countByRoleId(role.getId()), role.getCreatedAt(), role.getUpdatedAt()); }
     private PermissionView permissionView(AccessPermission permission) {
         String group = switch (permission) {
             case USER_VIEW, USER_UPDATE, CUSTOMER_VIEW -> "People";

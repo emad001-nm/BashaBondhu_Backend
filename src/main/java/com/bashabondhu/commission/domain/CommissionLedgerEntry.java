@@ -1,21 +1,59 @@
 package com.bashabondhu.commission.domain;
 
-import jakarta.persistence.*;import java.math.BigDecimal;import java.time.Instant;import java.util.UUID;
-@Entity @Table(name="commission_ledger",indexes={@Index(name="uk_commission_payment",columnList="payment_id",unique=true),@Index(name="ix_commission_recorded",columnList="recorded_at"),@Index(name="ix_commission_provider_recorded",columnList="provider_id,recorded_at")})
-public class CommissionLedgerEntry{
- @Id @GeneratedValue(strategy=GenerationType.UUID)private UUID id;
- @Column(name="payment_id",nullable=false,unique=true)private UUID paymentId;
- @Column(name="booking_id")private UUID bookingId;
- @Column(name="service_id",nullable=false)private UUID serviceId;
- @Column(name="provider_id",nullable=false)private UUID providerId;
- @Column(name="rule_id",nullable=false)private UUID ruleId;
- @Column(name="gross_amount",nullable=false,precision=12,scale=2)private BigDecimal grossAmount;
- @Column(name="commission_rate",nullable=false,precision=6,scale=3)private BigDecimal commissionRate;
- @Column(name="commission_amount",nullable=false,precision=12,scale=2)private BigDecimal commissionAmount;
- @Column(name="provider_earnings",nullable=false,precision=12,scale=2)private BigDecimal providerEarnings;
- @Column(nullable=false,length=3)private String currency;
- @Column(name="recorded_at",nullable=false,updatable=false)private Instant recordedAt;
- protected CommissionLedgerEntry(){}
- public CommissionLedgerEntry(UUID paymentId,UUID bookingId,UUID serviceId,UUID providerId,UUID ruleId,BigDecimal gross,BigDecimal rate,BigDecimal commission,BigDecimal providerEarnings,String currency,Instant recordedAt){this.paymentId=paymentId;this.bookingId=bookingId;this.serviceId=serviceId;this.providerId=providerId;this.ruleId=ruleId;grossAmount=gross;commissionRate=rate;commissionAmount=commission;this.providerEarnings=providerEarnings;this.currency=currency;this.recordedAt=recordedAt;}
- public UUID getId(){return id;}public UUID getPaymentId(){return paymentId;}public UUID getBookingId(){return bookingId;}public UUID getServiceId(){return serviceId;}public UUID getProviderId(){return providerId;}public UUID getRuleId(){return ruleId;}public BigDecimal getGrossAmount(){return grossAmount;}public BigDecimal getCommissionRate(){return commissionRate;}public BigDecimal getCommissionAmount(){return commissionAmount;}public BigDecimal getProviderEarnings(){return providerEarnings;}public String getCurrency(){return currency;}public Instant getRecordedAt(){return recordedAt;}
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
+
+@Document(collection = "commission_ledger")
+@CompoundIndex(name = "ix_commission_provider_recorded", def = "{'provider_id': 1, 'recorded_at': 1}")
+public class CommissionLedgerEntry {
+    @Id private UUID id;
+    @Field("payment_id") @Indexed(name = "uk_commission_payment", unique = true) private UUID paymentId;
+    @Field("booking_id") private UUID bookingId;
+    @Field("service_id") private UUID serviceId;
+    @Field("provider_id") private UUID providerId;
+    @Field("rule_id") private UUID ruleId;
+    @Field("gross_amount") private BigDecimal grossAmount;
+    @Field("commission_rate") private BigDecimal commissionRate;
+    @Field("commission_amount") private BigDecimal commissionAmount;
+    @Field("provider_earnings") private BigDecimal providerEarnings;
+    private String currency;
+    @Field("recorded_at") @Indexed(name = "ix_commission_recorded") private Instant recordedAt;
+
+    protected CommissionLedgerEntry() {}
+
+    public CommissionLedgerEntry(UUID paymentId, UUID bookingId, UUID serviceId, UUID providerId, UUID ruleId,
+                                 BigDecimal gross, BigDecimal rate, BigDecimal commission,
+                                 BigDecimal providerEarnings, String currency, Instant recordedAt) {
+        this.id = UUID.randomUUID();
+        this.paymentId = paymentId;
+        this.bookingId = bookingId;
+        this.serviceId = serviceId;
+        this.providerId = providerId;
+        this.ruleId = ruleId;
+        this.grossAmount = gross;
+        this.commissionRate = rate;
+        this.commissionAmount = commission;
+        this.providerEarnings = providerEarnings;
+        this.currency = currency;
+        this.recordedAt = recordedAt == null ? Instant.now() : recordedAt;
+    }
+
+    public UUID getId() { return id; }
+    public UUID getPaymentId() { return paymentId; }
+    public UUID getBookingId() { return bookingId; }
+    public UUID getServiceId() { return serviceId; }
+    public UUID getProviderId() { return providerId; }
+    public UUID getRuleId() { return ruleId; }
+    public BigDecimal getGrossAmount() { return grossAmount; }
+    public BigDecimal getCommissionRate() { return commissionRate; }
+    public BigDecimal getCommissionAmount() { return commissionAmount; }
+    public BigDecimal getProviderEarnings() { return providerEarnings; }
+    public String getCurrency() { return currency; }
+    public Instant getRecordedAt() { return recordedAt; }
 }

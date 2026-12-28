@@ -1,44 +1,48 @@
 package com.bashabondhu.catalog.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-@Entity
-@Table(name = "service_categories", indexes = {
-        @Index(name = "ix_service_categories_parent_active_order", columnList = "parent_id, active, display_order"),
-        @Index(name = "ix_service_categories_active_slug", columnList = "active, slug")
+@Document(collection = "service_categories")
+@CompoundIndexes({
+        @CompoundIndex(name = "ix_service_categories_parent_active_order", def = "{'parent_id': 1, 'active': 1, 'display_order': 1}"),
+        @CompoundIndex(name = "ix_service_categories_active_slug", def = "{'active': 1, 'slug': 1}")
 })
 public class ServiceCategory {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(name = "parent_id")
+    @Field("parent_id")
     private UUID parentId;
-    @Column(nullable = false, length = 120)
     private String name;
-    @Column(nullable = false, unique = true, length = 140)
+    @Indexed(unique = true)
     private String slug;
-    @Column(length = 1000)
     private String description;
-    @Column(name = "image_url", length = 1000)
+    @Field("image_url")
     private String imageUrl;
-    @Column(name = "icon_key", length = 60)
+    @Field("icon_key")
     private String iconKey;
-    @Column(name = "display_order", nullable = false)
+    @Field("display_order")
     private int displayOrder;
-    @Column(nullable = false)
     private boolean active;
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
-    @Column(name = "updated_at", nullable = false)
+    @Field("updated_at")
     private Instant updatedAt;
 
     protected ServiceCategory() {}
 
     public ServiceCategory(UUID parentId, String name, String slug, String description,
                            String imageUrl, String iconKey, int displayOrder, boolean active) {
+        this.id = UUID.randomUUID();
         this.parentId = parentId;
+        this.createdAt = Instant.now();
         updateDetails(name, slug, description, imageUrl, iconKey, displayOrder);
         this.active = active;
     }
@@ -60,15 +64,19 @@ public class ServiceCategory {
         this.iconKey = iconKey == null || iconKey.isBlank() ? null : iconKey.trim();
         if (displayOrder < 0) throw new IllegalArgumentException("Display order cannot be negative.");
         this.displayOrder = displayOrder;
+        this.updatedAt = Instant.now();
     }
 
-    public void setActive(boolean active) { this.active = active; }
-    @PrePersist void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
-    @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
+    public void setActive(boolean active) {
+        this.active = active;
+        this.updatedAt = Instant.now();
+    }
+
     private static String required(String value, String message) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(message);
         return value.trim();
     }
+
     public UUID getId() { return id; }
     public UUID getParentId() { return parentId; }
     public String getName() { return name; }

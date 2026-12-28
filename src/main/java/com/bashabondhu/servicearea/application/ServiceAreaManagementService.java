@@ -23,7 +23,6 @@ import com.bashabondhu.servicearea.domain.ServiceAreaCoverage;
 import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ProviderAreaAvailabilityRepository;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
-import jakarta.persistence.criteria.Predicate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -33,7 +32,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -142,19 +140,9 @@ public class ServiceAreaManagementService {
     @Transactional(readOnly = true)
     public Page<ProviderAreaAvailabilityView> providers(UUID locationId, String query, Pageable pageable) {
         requireActiveLocation(locationId);
-        Specification<UserAccount> filter = (root, criteria, builder) -> {
-            List<Predicate> terms = new ArrayList<>();
-            terms.add(builder.equal(root.get("role"), Role.PROVIDER));
-            if (query != null && !query.isBlank()) {
-                String pattern = "%" + query.trim().toLowerCase() + "%";
-                terms.add(builder.or(builder.like(builder.lower(root.get("fullName")), pattern),
-                        builder.like(builder.lower(root.get("email")), pattern), builder.like(builder.lower(root.get("phone")), pattern)));
-            }
-            return builder.and(terms.toArray(Predicate[]::new));
-        };
         Map<UUID, ProviderAreaAvailability> assignments = new HashMap<>();
         providerAvailability.findAllByLocationId(locationId).forEach(item -> assignments.put(item.getProviderId(), item));
-        return users.findAll(filter, pageable).map(provider -> {
+        return users.search(query, Role.PROVIDER, null, pageable).map(provider -> {
             ProviderAreaAvailability assignment = assignments.get(provider.getId());
             return new ProviderAreaAvailabilityView(provider.getId(), provider.getFullName(), provider.getEmail(),
                     provider.getStatus(), assignment != null, assignment != null && assignment.isAvailable()

@@ -39,7 +39,7 @@ public class LocalRegionalOperatorBootstrap implements ApplicationRunner {
         UserAccount operator=users.findByEmailIgnoreCase(email).orElse(null);
         if(operator==null){
             operator=new UserAccount("BashaBondhu Demo Regional Operator",email,null,passwords.encode(password),Role.REGIONAL_OPERATOR);
-            operator.setStatus(AccountStatus.ACTIVE);operator.setEmailVerified(true);operator=users.saveAndFlush(operator);
+            operator.setStatus(AccountStatus.ACTIVE);operator.setEmailVerified(true);operator=users.save(operator);
         }else if(operator.getRole()!=Role.REGIONAL_OPERATOR){
             throw new IllegalStateException("Regional Operator demo email already belongs to another role; no account was changed.");
         }

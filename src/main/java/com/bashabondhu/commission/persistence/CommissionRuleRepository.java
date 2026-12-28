@@ -1,3 +1,16 @@
 package com.bashabondhu.commission.persistence;
-import com.bashabondhu.commission.domain.*;import java.time.LocalDate;import java.util.List;import java.util.Optional;import java.util.UUID;import org.springframework.data.jpa.repository.JpaRepository;
-public interface CommissionRuleRepository extends JpaRepository<CommissionRule,UUID>{boolean existsByScopeAndScopeTargetIdAndEffectiveFrom(CommissionScope scope,UUID target,LocalDate effectiveFrom);List<CommissionRule> findAllByOrderByEffectiveFromDescCreatedAtDesc();Optional<CommissionRule> findFirstByScopeAndScopeTargetIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(CommissionScope scope,UUID target,LocalDate date);}
+
+import com.bashabondhu.commission.domain.CommissionRule;
+import com.bashabondhu.commission.domain.CommissionScope;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface CommissionRuleRepository extends MongoRepository<CommissionRule, UUID> {
+    boolean existsByScopeAndScopeTargetIdAndEffectiveFrom(CommissionScope scope, UUID target, LocalDate effectiveFrom);
+    List<CommissionRule> findAllByOrderByEffectiveFromDescCreatedAtDesc();
+    Optional<CommissionRule> findFirstByScopeAndScopeTargetIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDescCreatedAtDesc(
+            CommissionScope scope, UUID target, LocalDate date);
+}

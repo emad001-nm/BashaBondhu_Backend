@@ -1,10 +1,10 @@
 package com.bashabondhu.booking.persistence;
 
 import com.bashabondhu.booking.domain.BookingStatusHistory;
+import org.springframework.data.mongodb.repository.MongoRepository;
 import java.util.List;
 import java.util.UUID;
-import org.springframework.data.jpa.repository.JpaRepository;
 
-public interface BookingStatusHistoryRepository extends JpaRepository<BookingStatusHistory, UUID> {
+public interface BookingStatusHistoryRepository extends MongoRepository<BookingStatusHistory, UUID> {
     List<BookingStatusHistory> findByBookingIdOrderByOccurredAtDesc(UUID bookingId);
 }

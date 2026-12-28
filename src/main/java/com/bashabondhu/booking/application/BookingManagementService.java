@@ -24,9 +24,7 @@ import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.location.domain.LocationNode;
 import com.bashabondhu.location.persistence.LocationRepository;
-import jakarta.persistence.criteria.Predicate;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -35,7 +33,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -63,7 +60,7 @@ public class BookingManagementService {
                         BookingStatus.PROVIDER_ON_THE_WAY, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.ACTIVE)),
                 bookings.countByStatusIn(List.of(BookingStatus.COMPLETED, BookingStatus.CUSTOMER_CONFIRMED, BookingStatus.CLOSED)),
                 bookings.countByStatus(BookingStatus.CANCELLED),
-                bookings.countByStatus(BookingStatus.DISPUTED), bookings.count(delayedSpecification()));
+                bookings.countByStatus(BookingStatus.DISPUTED), bookings.countDelayed());
     }
 
     @Transactional(readOnly = true)
@@ -73,20 +70,8 @@ public class BookingManagementService {
         Set<UUID> providerIds = matchingUserIds(Role.PROVIDER, provider);
         if ((customer != null && !customer.isBlank() && customerIds.isEmpty())
                 || (provider != null && !provider.isBlank() && providerIds.isEmpty()))
-            return bookings.findAll((root, criteria, builder) -> builder.disjunction(), pageable).map(this::basicView);
-        Specification<Booking> filters = (root, criteria, builder) -> {
-            List<Predicate> terms = new ArrayList<>();
-            if (reference != null && !reference.isBlank())
-                terms.add(builder.like(builder.lower(root.get("bookingReference")), "%" + reference.trim().toLowerCase() + "%"));
-            if (customerIds != null) terms.add(root.get("customerId").in(customerIds));
-            if (providerIds != null) terms.add(root.get("providerId").in(providerIds));
-            if (locationId != null) terms.add(builder.equal(root.get("locationId"), locationId));
-            if (serviceId != null) terms.add(builder.equal(root.get("serviceId"), serviceId));
-            if (status != null) terms.add(builder.equal(root.get("status"), status));
-            if (delayed) terms.add(delayedPredicate(root, builder));
-            return builder.and(terms.toArray(Predicate[]::new));
-        };
-        return enrich(bookings.findAll(filters, pageable));
+            return Page.empty(pageable);
+        return enrich(bookings.search(reference, customerIds, providerIds, locationId, serviceId, status, delayed, pageable));
     }
 
     @Transactional(readOnly = true)
@@ -118,6 +103,7 @@ public class BookingManagementService {
         BookingStatus previous = booking.getStatus();
         String reason = request.reason().trim();
         booking.overrideStatus(request.status(), reason);
+        booking = bookings.save(booking);
         history.save(new BookingStatusHistory(id, previous, request.status(), reason, actorId, "ADMIN_OVERRIDE"));
         audits.save(new AdminAuditRecord(actorId, "BOOKING_STATUS_OVERRIDDEN", "BOOKING", booking.getBookingReference(),
                 previous.name(), request.status().name() + "; reason=" + reason, remoteAddress));
@@ -138,30 +124,7 @@ public class BookingManagementService {
 
     private Set<UUID> matchingUserIds(Role role, String query) {
         if (query == null || query.isBlank()) return null;
-        try {
-            UUID id = UUID.fromString(query.trim());
-            return users.findById(id).filter(user -> user.getRole() == role).map(user -> Set.of(id)).orElse(Set.of());
-        } catch (IllegalArgumentException ignored) {
-            String pattern = "%" + query.trim().toLowerCase() + "%";
-            Specification<UserAccount> filter = (root, criteria, builder) -> builder.and(
-                    builder.equal(root.get("role"), role), builder.or(
-                            builder.like(builder.lower(root.get("fullName")), pattern),
-                            builder.like(builder.lower(root.get("email")), pattern),
-                            builder.like(builder.lower(root.get("phone")), pattern)));
-            return users.findAll(filter, org.springframework.data.domain.PageRequest.of(0, 500))
-                    .stream().map(UserAccount::getId).collect(java.util.stream.Collectors.toSet());
-        }
-    }
-
-    private Specification<Booking> delayedSpecification() {
-        return (root, criteria, builder) -> delayedPredicate(root, builder);
-    }
-
-    private Predicate delayedPredicate(jakarta.persistence.criteria.Root<Booking> root,
-            jakarta.persistence.criteria.CriteriaBuilder builder) {
-        return builder.and(builder.lessThan(root.get("scheduledAt"), Instant.now()),
-                root.get("status").in(BookingStatus.PENDING, BookingStatus.CONFIRMED, BookingStatus.PROVIDER_ASSIGNED,
-                        BookingStatus.PROVIDER_ON_THE_WAY, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.ACTIVE));
+        return users.findMatchingIds(role, query, 500);
     }
 
     private Booking requireBooking(UUID id) {

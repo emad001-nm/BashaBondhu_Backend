@@ -20,23 +20,17 @@ spring:
     multipart:
       max-file-size: 10MB
       max-request-size: 12MB
-  jpa:
-    open-in-view: false
-    properties:
-      hibernate:
-        jdbc:
-          time_zone: UTC
-          batch_size: 30
-        order_inserts: true
-        order_updates: true
-        default_batch_fetch_size: 32
-        query:
-          in_clause_parameter_padding: true
-        format_sql: false
   jackson:
     time-zone: Asia/Dhaka
+  data:
+    mongodb:
+      uuid-representation: standard
+      auto-index-creation: true
 
 app:
+  mongodb:
+    # Enable on MongoDB Atlas / Replica Set for multi-document ACID transactions.
+    transactions-enabled: ${MONGODB_TRANSACTIONS_ENABLED:false}
   catalog-seed:
     enabled: ${CATALOG_SEED_ENABLED:false}
   cloudinary:
@@ -50,6 +44,8 @@ app:
     resend-seconds: ${OTP_RESEND_SECONDS:60}
 management:
   health:
+    mongo:
+      enabled: true
     redis:
       enabled: true
   endpoints:

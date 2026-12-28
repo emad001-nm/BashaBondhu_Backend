@@ -1,3 +1,18 @@
 package com.bashabondhu.commission.persistence;
-import com.bashabondhu.commission.domain.CommissionLedgerEntry;import java.math.BigDecimal;import java.time.Instant;import java.util.UUID;import org.springframework.data.domain.Page;import org.springframework.data.domain.Pageable;import org.springframework.data.jpa.repository.JpaRepository;import org.springframework.data.jpa.repository.Query;import org.springframework.data.repository.query.Param;
-public interface CommissionLedgerRepository extends JpaRepository<CommissionLedgerEntry,UUID>{java.util.Optional<CommissionLedgerEntry> findByPaymentId(UUID paymentId);java.util.List<CommissionLedgerEntry> findAllByProviderIdOrderByRecordedAtDesc(UUID providerId);long countByCurrencyAndRecordedAtGreaterThanEqualAndRecordedAtLessThan(String currency,Instant from,Instant to);@Query("select coalesce(sum(e.grossAmount),0) from CommissionLedgerEntry e where e.currency=:currency and e.recordedAt>=:from and e.recordedAt<:to")BigDecimal sumGross(@Param("currency")String currency,@Param("from")Instant from,@Param("to")Instant to);@Query("select coalesce(sum(e.commissionAmount),0) from CommissionLedgerEntry e where e.currency=:currency and e.recordedAt>=:from and e.recordedAt<:to")BigDecimal sumCommission(@Param("currency")String currency,@Param("from")Instant from,@Param("to")Instant to);@Query("select coalesce(sum(e.providerEarnings),0) from CommissionLedgerEntry e where e.currency=:currency and e.recordedAt>=:from and e.recordedAt<:to")BigDecimal sumProviderEarnings(@Param("currency")String currency,@Param("from")Instant from,@Param("to")Instant to);@Query("select coalesce(sum(e.providerEarnings),0) from CommissionLedgerEntry e where e.providerId=:provider and e.currency=:currency")BigDecimal providerEarnings(@Param("provider")UUID providerId,@Param("currency")String currency);Page<CommissionLedgerEntry> findAllByCurrencyAndRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtDesc(String currency,Instant from,Instant to,Pageable pageable);}
+
+import com.bashabondhu.commission.domain.CommissionLedgerEntry;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.repository.MongoRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface CommissionLedgerRepository extends MongoRepository<CommissionLedgerEntry, UUID>, CommissionLedgerRepositoryCustom {
+    Optional<CommissionLedgerEntry> findByPaymentId(UUID paymentId);
+    List<CommissionLedgerEntry> findAllByProviderIdOrderByRecordedAtDesc(UUID providerId);
+    long countByCurrencyAndRecordedAtGreaterThanEqualAndRecordedAtLessThan(String currency, Instant from, Instant to);
+    Page<CommissionLedgerEntry> findAllByCurrencyAndRecordedAtGreaterThanEqualAndRecordedAtLessThanOrderByRecordedAtDesc(
+            String currency, Instant from, Instant to, Pageable pageable);
+}

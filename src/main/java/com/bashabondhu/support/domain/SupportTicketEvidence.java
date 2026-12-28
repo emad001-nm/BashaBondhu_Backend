@@ -1,29 +1,39 @@
 package com.bashabondhu.support.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "support_ticket_evidence", indexes = @Index(name = "ix_support_evidence_ticket", columnList = "ticket_id,uploaded_at"),
-        uniqueConstraints = @UniqueConstraint(name = "uk_support_evidence_storage_key", columnNames = "storage_key"))
+@Document(collection = "support_ticket_evidence")
+@CompoundIndex(name = "ix_support_evidence_ticket", def = "{'ticket_id': 1, 'uploaded_at': 1}")
 public class SupportTicketEvidence {
-    @Id @GeneratedValue(strategy = GenerationType.UUID) private UUID id;
-    @Column(name = "ticket_id", nullable = false) private UUID ticketId;
-    @Column(name = "uploaded_by", nullable = false) private UUID uploadedBy;
-    @Column(name = "storage_key", nullable = false, length = 500) private String storageKey;
-    @Column(name = "original_filename", nullable = false, length = 240) private String originalFilename;
-    @Column(name = "content_type", nullable = false, length = 100) private String contentType;
-    @Column(name = "size_bytes", nullable = false) private long sizeBytes;
-    @Column(name = "uploaded_at", nullable = false, updatable = false) private Instant uploadedAt;
+    @Id private UUID id;
+    @Field("ticket_id") private UUID ticketId;
+    @Field("uploaded_by") private UUID uploadedBy;
+    @Field("storage_key") @Indexed(name = "uk_support_evidence_storage_key", unique = true) private String storageKey;
+    @Field("original_filename") private String originalFilename;
+    @Field("content_type") private String contentType;
+    @Field("size_bytes") private long sizeBytes;
+    @Field("uploaded_at") private Instant uploadedAt;
 
     protected SupportTicketEvidence() {}
+
     public SupportTicketEvidence(UUID ticketId, UUID uploadedBy, String storageKey, String originalFilename,
                                  String contentType, long sizeBytes) {
-        this.ticketId = ticketId; this.uploadedBy = uploadedBy; this.storageKey = storageKey;
-        this.originalFilename = originalFilename; this.contentType = contentType; this.sizeBytes = sizeBytes;
+        this.id = UUID.randomUUID();
+        this.ticketId = ticketId;
+        this.uploadedBy = uploadedBy;
+        this.storageKey = storageKey;
+        this.originalFilename = originalFilename;
+        this.contentType = contentType;
+        this.sizeBytes = sizeBytes;
+        this.uploadedAt = Instant.now();
     }
-    @PrePersist void create() { uploadedAt = Instant.now(); }
+
     public UUID getId() { return id; }
     public UUID getTicketId() { return ticketId; }
     public UUID getUploadedBy() { return uploadedBy; }

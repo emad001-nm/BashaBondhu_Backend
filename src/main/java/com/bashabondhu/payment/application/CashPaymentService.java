@@ -81,12 +81,14 @@ public class CashPaymentService {
             throw new ConflictException("Only a pending cash payment can be confirmed.");
 
         payment.transition(PaymentStatus.PAID, null, null);
+        payment = payments.save(payment);
         paymentHistory.save(new PaymentStatusHistory(paymentId, PaymentStatus.PENDING, PaymentStatus.PAID,
                 "Customer confirmed cash payment after service.", customerId));
         commissions.calculateAndRecord(paymentId, booking.getServiceId(), booking.getProviderId(), Instant.now());
         if (booking.getStatus() == BookingStatus.CUSTOMER_CONFIRMED || booking.getStatus() == BookingStatus.COMPLETED) {
             BookingStatus previousBookingStatus = booking.getStatus();
             booking.changeStatus(BookingStatus.CLOSED, "Cash payment confirmed.");
+            booking = bookings.save(booking);
             bookingHistory.save(new BookingStatusHistory(booking.getId(), previousBookingStatus,
                     BookingStatus.CLOSED, "Customer confirmed cash payment " + payment.getTransactionId() + ".",
                     customerId, Role.CUSTOMER.name()));

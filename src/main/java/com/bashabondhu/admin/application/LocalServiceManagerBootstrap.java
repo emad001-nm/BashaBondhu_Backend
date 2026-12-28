@@ -75,7 +75,7 @@ public class LocalServiceManagerBootstrap implements ApplicationRunner {
                 passwordEncoder.encode(password), Role.SERVICE_MANAGER);
         manager.setStatus(AccountStatus.ACTIVE);
         manager.setEmailVerified(true);
-        manager = users.saveAndFlush(manager);
+        manager = users.save(manager);
         profiles.save(new ManagerProfile(manager.getId(), categorySlugs, regions, Set.of(ManagerPermission.values())));
     }
 }

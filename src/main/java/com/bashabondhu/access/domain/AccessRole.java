@@ -1,43 +1,45 @@
 package com.bashabondhu.access.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.UUID;
 
-@Entity
-@Table(name = "access_roles", uniqueConstraints = @UniqueConstraint(name = "uk_access_roles_name", columnNames = "name"))
+@Document(collection = "access_roles")
 public class AccessRole {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(nullable = false, length = 80)
+    @Indexed(name = "uk_access_roles_name", unique = true)
     private String name;
-    @Column(length = 500)
     private String description;
-    @ElementCollection(fetch = FetchType.EAGER)
-    @CollectionTable(name = "access_role_permissions", joinColumns = @JoinColumn(name = "role_id"))
-    @Enumerated(EnumType.STRING)
-    @Column(name = "permission", nullable = false, length = 48)
     private Set<AccessPermission> permissions = new LinkedHashSet<>();
-    @Column(nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
-    @Column(nullable = false)
+    @Field("updated_at")
     private Instant updatedAt;
 
     protected AccessRole() {}
+
     public AccessRole(String name, String description, Set<AccessPermission> permissions) {
+        this.id = UUID.randomUUID();
         this.name = normalize(name);
         this.description = clean(description);
         this.permissions = new LinkedHashSet<>(permissions);
+        this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
+
     public void update(String name, String description, Set<AccessPermission> permissions) {
         this.name = normalize(name);
         this.description = clean(description);
         this.permissions = new LinkedHashSet<>(permissions);
+        this.updatedAt = Instant.now();
     }
-    @PrePersist void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
-    @PreUpdate void onUpdate() { updatedAt = Instant.now(); }
+
     private static String normalize(String value) { return value.trim().replaceAll("\\s+", " "); }
     private static String clean(String value) { return value == null || value.isBlank() ? null : value.trim(); }
     public UUID getId() { return id; }

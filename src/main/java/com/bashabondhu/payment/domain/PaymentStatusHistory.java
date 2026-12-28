@@ -1,33 +1,35 @@
 package com.bashabondhu.payment.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.EnumType;
-import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.Table;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "payment_status_history", indexes = @Index(name = "ix_payment_history_time", columnList = "payment_id,occurred_at"))
+@Document(collection = "payment_status_history")
+@CompoundIndex(name = "ix_payment_history_time", def = "{'payment_id': 1, 'occurred_at': -1}")
 public class PaymentStatusHistory {
-    @Id @GeneratedValue(strategy = GenerationType.UUID) private UUID id;
-    @Column(name = "payment_id", nullable = false) private UUID paymentId;
-    @Enumerated(EnumType.STRING) @Column(name = "previous_status", length = 24) private PaymentStatus previousStatus;
-    @Enumerated(EnumType.STRING) @Column(name = "new_status", nullable = false, length = 24) private PaymentStatus newStatus;
-    @Column(nullable = false, length = 500) private String reason;
-    @Column(name = "actor_id", nullable = false) private UUID actorId;
-    @Column(name = "occurred_at", nullable = false, updatable = false) private Instant occurredAt;
+    @Id private UUID id;
+    @Field("payment_id") private UUID paymentId;
+    @Field("previous_status") private PaymentStatus previousStatus;
+    @Field("new_status") private PaymentStatus newStatus;
+    private String reason;
+    @Field("actor_id") private UUID actorId;
+    @Field("occurred_at") private Instant occurredAt;
 
     protected PaymentStatusHistory() {}
+
     public PaymentStatusHistory(UUID paymentId, PaymentStatus previous, PaymentStatus next, String reason, UUID actorId) {
-        this.paymentId = paymentId; this.previousStatus = previous; this.newStatus = next;
-        this.reason = reason; this.actorId = actorId; this.occurredAt = Instant.now();
+        this.id = UUID.randomUUID();
+        this.paymentId = paymentId;
+        this.previousStatus = previous;
+        this.newStatus = next;
+        this.reason = reason;
+        this.actorId = actorId;
+        this.occurredAt = Instant.now();
     }
+
     public UUID getId() { return id; }
     public UUID getPaymentId() { return paymentId; }
     public PaymentStatus getPreviousStatus() { return previousStatus; }

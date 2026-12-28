@@ -1,18 +1,36 @@
 package com.bashabondhu.booking.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name="provider_booking_declines", uniqueConstraints=@UniqueConstraint(name="uk_provider_booking_decline", columnNames={"provider_id","booking_id"}))
+@Document(collection = "provider_booking_declines")
+@CompoundIndex(name = "uk_provider_booking_decline", def = "{'provider_id': 1, 'booking_id': 1}", unique = true)
 public class ProviderBookingDecline {
-    @Id @GeneratedValue(strategy=GenerationType.UUID) private UUID id;
-    @Column(name="provider_id",nullable=false) private UUID providerId;
-    @Column(name="booking_id",nullable=false) private UUID bookingId;
-    @Column(nullable=false,length=500) private String reason;
-    @Column(name="created_at",nullable=false) private Instant createdAt;
-    protected ProviderBookingDecline(){}
-    public ProviderBookingDecline(UUID providerId,UUID bookingId,String reason){this.providerId=providerId;this.bookingId=bookingId;this.reason=reason;}
-    @PrePersist void created(){createdAt=Instant.now();}
+    @Id
+    private UUID id;
+    @Field("provider_id")
+    private UUID providerId;
+    @Field("booking_id")
+    private UUID bookingId;
+    private String reason;
+    @Field("created_at")
+    private Instant createdAt;
+
+    protected ProviderBookingDecline() {}
+    public ProviderBookingDecline(UUID providerId, UUID bookingId, String reason) {
+        this.id = UUID.randomUUID();
+        this.providerId = providerId;
+        this.bookingId = bookingId;
+        this.reason = reason;
+        this.createdAt = Instant.now();
+    }
+    public UUID getId() { return id; }
+    public UUID getProviderId() { return providerId; }
+    public UUID getBookingId() { return bookingId; }
+    public String getReason() { return reason; }
+    public Instant getCreatedAt() { return createdAt; }
 }

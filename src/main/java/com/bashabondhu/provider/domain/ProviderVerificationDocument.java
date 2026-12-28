@@ -1,39 +1,45 @@
 package com.bashabondhu.provider.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "provider_verification_documents", indexes = {
-        @Index(name = "ix_provider_verification_documents_provider", columnList = "provider_id, uploaded_at")
-}, uniqueConstraints = @UniqueConstraint(name = "uk_provider_verification_document_key", columnNames = "storage_key"))
+@Document(collection = "provider_verification_documents")
+@CompoundIndex(name = "ix_provider_verification_documents_provider", def = "{'provider_id': 1, 'uploaded_at': -1}")
 public class ProviderVerificationDocument {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(name = "provider_id", nullable = false)
+    @Field("provider_id")
     private UUID providerId;
-    @Column(name = "document_type", nullable = false, length = 60)
+    @Field("document_type")
     private String documentType;
-    @Column(name = "storage_key", nullable = false, length = 512)
+    @Field("storage_key")
+    @Indexed(name = "uk_provider_verification_document_key", unique = true)
     private String storageKey;
-    @Column(name = "original_filename", nullable = false, length = 255)
+    @Field("original_filename")
     private String originalFilename;
-    @Column(name = "content_type", nullable = false, length = 120)
+    @Field("content_type")
     private String contentType;
-    @Column(name = "uploaded_at", nullable = false, updatable = false)
+    @Field("uploaded_at")
     private Instant uploadedAt;
 
     protected ProviderVerificationDocument() {}
+
     public ProviderVerificationDocument(UUID providerId, String documentType, String storageKey,
                                         String originalFilename, String contentType) {
+        this.id = UUID.randomUUID();
         this.providerId = providerId;
         this.documentType = documentType;
         this.storageKey = storageKey;
         this.originalFilename = originalFilename;
         this.contentType = contentType;
+        this.uploadedAt = Instant.now();
     }
-    @PrePersist void onCreate() { uploadedAt = Instant.now(); }
+
     public UUID getId() { return id; }
     public UUID getProviderId() { return providerId; }
     public String getDocumentType() { return documentType; }

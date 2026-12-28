@@ -17,17 +17,16 @@ import com.bashabondhu.quotation.domain.QuotationStatusHistory;
 import com.bashabondhu.quotation.persistence.QuotationPolicyRepository;
 import com.bashabondhu.quotation.persistence.QuotationRepository;
 import com.bashabondhu.quotation.persistence.QuotationStatusHistoryRepository;
-import jakarta.persistence.criteria.Predicate;
 import java.math.RoundingMode;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,41 +63,25 @@ public class QuotationAdminService {
         QuotationPolicy current = policy();
         long suspicious = quotes.countSuspicious(LocalDate.now(), current.getSuspiciousDeviationPercent());
         return new Summary(quotes.count(), awaiting, accepted, rejected, expired,
-                quotes.count((root, cq, cb) -> cb.isNotNull(root.get("complaintSummary"))),
+                quotes.countWithComplaints(),
                 decided == 0 ? 0 : accepted * 100.0 / decided, suspicious);
     }
 
     @Transactional(readOnly = true)
     public Page<View> list(String query, QuotationStatus status, boolean expiredOnly, boolean complaintsOnly,
             boolean suspiciousOnly, Pageable pageable) {
-        String term = query == null ? "" : query.trim().toLowerCase();
+        String term = query == null ? "" : query.trim();
         Instant now = Instant.now();
-        Specification<Quotation> spec = (root, cq, cb) -> {
-            List<Predicate> predicates = new ArrayList<>();
-            if (!term.isBlank()) {
-                Predicate byReference = cb.like(cb.lower(root.get("reference")), "%" + term + "%");
-                var bookingReference = cq.subquery(String.class);
-                var bookingRoot = bookingReference.from(Booking.class);
-                bookingReference.select(bookingRoot.get("bookingReference"))
-                        .where(cb.equal(bookingRoot.get("id"), root.get("bookingId")));
-                Predicate byBookingReference = cb.like(cb.lower(bookingReference), "%" + term + "%");
-                try { predicates.add(cb.or(byReference, byBookingReference, cb.equal(root.get("bookingId"), UUID.fromString(term)))); }
-                catch (IllegalArgumentException ignored) { predicates.add(cb.or(byReference, byBookingReference)); }
-            }
-            if (status != null) {
-                if (status == QuotationStatus.SUBMITTED) predicates.add(cb.or(cb.equal(root.get("status"), status), cb.equal(root.get("status"), QuotationStatus.SENT)));
-                else if (status == QuotationStatus.REJECTED) predicates.add(cb.or(cb.equal(root.get("status"), status), cb.equal(root.get("status"), QuotationStatus.DECLINED)));
-                else if (status == QuotationStatus.EXPIRED) predicates.add(cb.or(cb.equal(root.get("status"), status),
-                        cb.and(cb.or(cb.equal(root.get("status"), QuotationStatus.SUBMITTED), cb.equal(root.get("status"), QuotationStatus.SENT)), cb.lessThan(root.get("validUntil"), now))));
-                else predicates.add(cb.equal(root.get("status"), status));
-            }
-            if (expiredOnly) predicates.add(cb.and(cb.or(cb.equal(root.get("status"), QuotationStatus.SUBMITTED), cb.equal(root.get("status"), QuotationStatus.SENT)), cb.lessThan(root.get("validUntil"), now)));
-            if (complaintsOnly) predicates.add(cb.isNotNull(root.get("complaintSummary")));
-            return cb.and(predicates.toArray(Predicate[]::new));
-        };
+        Set<UUID> matchingBookingIds = term.isBlank() ? Set.of() :
+                bookings.search(term, null, null, null, null, null, false, Pageable.ofSize(500))
+                        .getContent().stream().map(Booking::getId).collect(Collectors.toSet());
         QuotationPolicy current = policy();
-        if (!suspiciousOnly) return quotes.findAll(spec, pageable).map(q -> view(q, current));
-        List<View> flagged = quotes.findAll(spec, Pageable.unpaged()).stream().map(q -> view(q, current)).filter(View::suspicious).toList();
+        if (!suspiciousOnly) {
+            return quotes.search(term, matchingBookingIds, status, expiredOnly, complaintsOnly, now, pageable)
+                    .map(q -> view(q, current));
+        }
+        List<View> flagged = quotes.searchAll(term, matchingBookingIds, status, expiredOnly, complaintsOnly, now)
+                .stream().map(q -> view(q, current)).filter(View::suspicious).toList();
         int start = (int) Math.min(pageable.getOffset(), flagged.size());
         int end = Math.min(start + pageable.getPageSize(), flagged.size());
         return new PageImpl<>(flagged.subList(start, end), pageable, flagged.size());
@@ -115,6 +98,7 @@ public class QuotationAdminService {
         QuotationPolicy p = policies.findById(1).orElseGet(() -> policies.save(new QuotationPolicy(7, 100, true, actor)));
         String before = p.getValidityDays() + " days; " + p.getSuspiciousDeviationPercent() + "%";
         p.update(request.validityDays(), request.suspiciousDeviationPercent(), request.requirePriceBreakdown(), actor);
+        p = policies.save(p);
         audits.save(new AdminAuditRecord(actor, "QUOTATION_POLICY_UPDATED", "QUOTATION_POLICY", "1", before,
                 request.validityDays() + " days; " + request.suspiciousDeviationPercent() + "%; reason=" + request.reason().trim(), remote));
         return policyView(p);
@@ -129,6 +113,7 @@ public class QuotationAdminService {
         if (previous != QuotationStatus.SUBMITTED || (next != QuotationStatus.REJECTED && next != QuotationStatus.WITHDRAWN))
             throw new IllegalArgumentException("Admin may only reject or withdraw a submitted quotation with a reason. Customer acceptance is not an admin override.");
         quotation.changeStatus(next);
+        quotation = quotes.save(quotation);
         history.save(new QuotationStatusHistory(id, previous, next, request.reason().trim(), actor));
         audits.save(new AdminAuditRecord(actor, "QUOTATION_STATUS_OVERRIDDEN", "QUOTATION", quotation.getReference(),
                 previous.name(), next.name() + "; reason=" + request.reason().trim(), remote));

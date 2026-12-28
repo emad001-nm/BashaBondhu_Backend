@@ -17,12 +17,9 @@ import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import jakarta.persistence.criteria.Predicate;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Set;
 import java.util.UUID;
@@ -49,23 +46,8 @@ public class ManagerManagementService {
 
     @Transactional(readOnly = true)
     public Page<ManagerView> list(String search, AccountStatus status, Pageable pageable) {
-        Specification<UserAccount> spec = (root, query, builder) -> {
-            var predicates = new ArrayList<Predicate>();
-            predicates.add(builder.equal(root.get("role"), Role.SERVICE_MANAGER));
-            if (status != null) predicates.add(builder.equal(root.get("status"), status));
-            if (search != null && !search.isBlank()) {
-                String pattern = "%" + search.trim().toLowerCase() + "%";
-                var matches = new ArrayList<Predicate>();
-                matches.add(builder.like(builder.lower(root.get("fullName")), pattern));
-                matches.add(builder.like(builder.lower(root.get("email")), pattern));
-                matches.add(builder.like(builder.lower(root.get("phone")), pattern));
-                try { matches.add(builder.equal(root.get("id"), UUID.fromString(search.trim()))); }
-                catch (IllegalArgumentException ignored) { /* Keep text search active. */ }
-                predicates.add(builder.or(matches.toArray(Predicate[]::new)));
-            }
-            return builder.and(predicates.toArray(Predicate[]::new));
-        };
-        return users.findAll(spec, pageable).map(user -> toView(user, profiles.findById(user.getId()).orElse(null)));
+        return users.search(search, Role.SERVICE_MANAGER, status, pageable)
+                .map(user -> toView(user, profiles.findById(user.getId()).orElse(null)));
     }
 
     @Transactional(readOnly = true)
@@ -89,7 +71,7 @@ public class ManagerManagementService {
                 request.phone() == null || request.phone().isBlank() ? null : request.phone().trim(),
                 passwordEncoder.encode(request.password()), Role.SERVICE_MANAGER);
         manager.setStatus(AccountStatus.INACTIVE);
-        manager = users.saveAndFlush(manager);
+        manager = users.save(manager);
         ManagerProfile profile = profiles.save(new ManagerProfile(manager.getId(), categories,
                 regions, request.permissions()));
         audits.save(new AdminAuditRecord(actorId, "MANAGER_CREATED", "USER", manager.getId().toString(), null,

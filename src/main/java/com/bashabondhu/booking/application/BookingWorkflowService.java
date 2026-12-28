@@ -248,6 +248,7 @@ public class BookingWorkflowService {
             throw new ConflictException("Use the audited administrator override for this booking action.");
         }
         if (previous != next) booking.changeStatus(next, reason);
+        booking = bookings.save(booking);
         history.save(new BookingStatusHistory(booking.getId(), previous, next, reason, actorId, actor.getRole().name()));
         if (next == BookingStatus.CANCELLED || next == BookingStatus.DISPUTED)
             audits.save(new AdminAuditRecord(actorId, "BOOKING_" + next.name(), "BOOKING", booking.getBookingReference(),

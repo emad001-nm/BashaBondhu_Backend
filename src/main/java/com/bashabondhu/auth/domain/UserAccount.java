@@ -1,70 +1,60 @@
 package com.bashabondhu.auth.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "users", uniqueConstraints = {
-        @UniqueConstraint(name = "uk_users_email", columnNames = "email"),
-        @UniqueConstraint(name = "uk_users_phone", columnNames = "phone")
-})
+@Document(collection = "users")
+@CompoundIndex(name = "ix_users_role_status_created", def = "{'role': 1, 'status': 1, 'created_at': -1}")
 public class UserAccount {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
-    @Column(nullable = false, length = 160)
+    @Field("full_name")
     private String fullName;
 
-    @Column(nullable = false, length = 254)
+    @Indexed(name = "uk_users_email", unique = true)
     private String email;
 
-    @Column(length = 24)
+    // Sparse index allows multiple accounts without a phone number (null).
+    @Indexed(name = "uk_users_phone", unique = true, sparse = true)
     private String phone;
 
-    @Column(length = 1000)
+    @Field("photo_url")
     private String photoUrl;
 
-    @Column(nullable = false, length = 100)
+    @Field("password_hash")
     private String passwordHash;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
     private Role role;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 32)
     private AccountStatus status = AccountStatus.ACTIVE;
 
-    @Column(nullable = false)
+    @Field("email_verified")
     private boolean emailVerified = false;
 
-    @Column(nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
 
-    @Column(nullable = false)
+    @Field("updated_at")
     private Instant updatedAt;
 
     protected UserAccount() {}
 
     public UserAccount(String fullName, String email, String phone, String passwordHash, Role role) {
+        this.id = UUID.randomUUID();
         this.fullName = fullName;
         this.email = email;
         this.phone = phone;
         this.passwordHash = passwordHash;
         this.role = role;
+        this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
-
-    @PrePersist
-    void onCreate() {
-        Instant now = Instant.now();
-        createdAt = now;
-        updatedAt = now;
-    }
-
-    @PreUpdate
-    void onUpdate() { updatedAt = Instant.now(); }
 
     public UUID getId() { return id; }
     public String getFullName() { return fullName; }
@@ -75,15 +65,31 @@ public class UserAccount {
     public void updateProfile(String fullName, String phone) {
         this.fullName = fullName.trim();
         this.phone = phone == null || phone.isBlank() ? null : phone.trim();
+        this.updatedAt = Instant.now();
     }
-    public void updatePhotoUrl(String photoUrl) { this.photoUrl = photoUrl; }
-    public void updatePasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+    public void updatePhotoUrl(String photoUrl) {
+        this.photoUrl = photoUrl;
+        this.updatedAt = Instant.now();
+    }
+    public void updatePasswordHash(String passwordHash) {
+        this.passwordHash = passwordHash;
+        this.updatedAt = Instant.now();
+    }
     public Role getRole() { return role; }
-    public void setRole(Role role) { this.role = role; }
+    public void setRole(Role role) {
+        this.role = role;
+        this.updatedAt = Instant.now();
+    }
     public Instant getCreatedAt() { return createdAt; }
     public boolean isActive() { return status == AccountStatus.ACTIVE; }
     public AccountStatus getStatus() { return status; }
-    public void setStatus(AccountStatus status) { this.status = status; }
+    public void setStatus(AccountStatus status) {
+        this.status = status;
+        this.updatedAt = Instant.now();
+    }
     public boolean isEmailVerified() { return emailVerified; }
-    public void setEmailVerified(boolean emailVerified) { this.emailVerified = emailVerified; }
+    public void setEmailVerified(boolean emailVerified) {
+        this.emailVerified = emailVerified;
+        this.updatedAt = Instant.now();
+    }
 }

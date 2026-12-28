@@ -1,35 +1,33 @@
 package com.bashabondhu.booking.domain;
 
-import jakarta.persistence.Column;
-import jakarta.persistence.Entity;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
-import jakarta.persistence.Id;
-import jakarta.persistence.Index;
-import jakarta.persistence.PrePersist;
-import jakarta.persistence.Table;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "booking_admin_notes", indexes = @Index(name = "ix_booking_notes_booking_time", columnList = "booking_id, created_at"))
+@Document(collection = "booking_admin_notes")
+@CompoundIndex(name = "ix_booking_notes_booking_time", def = "{'booking_id': 1, 'created_at': -1}")
 public class BookingAdminNote {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @Column(name = "booking_id", nullable = false)
+    @Field("booking_id")
     private UUID bookingId;
-    @Column(name = "author_id", nullable = false)
+    @Field("author_id")
     private UUID authorId;
-    @Column(nullable = false, length = 2000)
     private String note;
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
 
     protected BookingAdminNote() {}
     public BookingAdminNote(UUID bookingId, UUID authorId, String note) {
-        this.bookingId = bookingId; this.authorId = authorId; this.note = note;
+        this.id = UUID.randomUUID();
+        this.bookingId = bookingId;
+        this.authorId = authorId;
+        this.note = note;
+        this.createdAt = Instant.now();
     }
-    @PrePersist void onCreate() { createdAt = Instant.now(); }
     public UUID getId() { return id; }
     public UUID getBookingId() { return bookingId; }
     public UUID getAuthorId() { return authorId; }

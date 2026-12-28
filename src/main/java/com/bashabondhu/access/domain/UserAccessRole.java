@@ -1,34 +1,41 @@
 package com.bashabondhu.access.domain;
 
-import com.bashabondhu.auth.domain.UserAccount;
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.time.Instant;
 import java.util.UUID;
 
-@Entity
-@Table(name = "user_access_roles", uniqueConstraints = @UniqueConstraint(name = "uk_user_access_role", columnNames = {"user_id", "role_id"}))
+@Document(collection = "user_access_roles")
+@CompoundIndex(name = "uk_user_access_role", def = "{'user_id': 1, 'role_id': 1}", unique = true)
 public class UserAccessRole {
-    @Id @GeneratedValue(strategy = GenerationType.UUID)
+    @Id
     private UUID id;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "user_id", nullable = false)
-    private UserAccount user;
-    @ManyToOne(fetch = FetchType.LAZY, optional = false) @JoinColumn(name = "role_id", nullable = false)
-    private AccessRole role;
-    @Column(nullable = false, updatable = false)
+    @Field("user_id")
+    private UUID userId;
+    @Field("role_id")
+    @Indexed(name = "ix_user_access_role_role")
+    private UUID roleId;
+    @Field("assigned_at")
     private Instant assignedAt;
-    @Column(nullable = false, updatable = false)
+    @Field("assigned_by")
     private UUID assignedBy;
 
     protected UserAccessRole() {}
-    public UserAccessRole(UserAccount user, AccessRole role, UUID assignedBy) {
-        this.user = user;
-        this.role = role;
+
+    public UserAccessRole(UUID userId, UUID roleId, UUID assignedBy) {
+        this.id = UUID.randomUUID();
+        this.userId = userId;
+        this.roleId = roleId;
         this.assignedBy = assignedBy;
+        this.assignedAt = Instant.now();
     }
-    @PrePersist void onCreate() { assignedAt = Instant.now(); }
+
     public UUID getId() { return id; }
-    public UserAccount getUser() { return user; }
-    public AccessRole getRole() { return role; }
+    public UUID getUserId() { return userId; }
+    public UUID getRoleId() { return roleId; }
     public Instant getAssignedAt() { return assignedAt; }
     public UUID getAssignedBy() { return assignedBy; }
 }

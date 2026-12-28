@@ -15,13 +15,9 @@ import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.persistence.criteria.Predicate;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -36,23 +32,7 @@ public class ProviderManagementService {
 
     @Transactional(readOnly = true)
     public Page<ProviderAccountView> list(String query, AccountStatus status, Pageable pageable) {
-        Specification<UserAccount> filters = (root, criteria, builder) -> {
-            List<Predicate> terms = new ArrayList<>();
-            terms.add(builder.equal(root.get("role"), Role.PROVIDER));
-            if (status != null) terms.add(builder.equal(root.get("status"), status));
-            if (query != null && !query.isBlank()) {
-                String pattern = "%" + query.trim().toLowerCase() + "%";
-                List<Predicate> search = new ArrayList<>(List.of(
-                        builder.like(builder.lower(root.get("fullName")), pattern),
-                        builder.like(builder.lower(root.get("email")), pattern),
-                        builder.like(builder.lower(root.get("phone")), pattern)));
-                try { search.add(builder.equal(root.get("id"), UUID.fromString(query.trim()))); }
-                catch (IllegalArgumentException ignored) { /* Keep text search active. */ }
-                terms.add(builder.or(search.toArray(Predicate[]::new)));
-            }
-            return builder.and(terms.toArray(Predicate[]::new));
-        };
-        return users.findAll(filters, pageable).map(this::view);
+        return users.search(query, Role.PROVIDER, status, pageable).map(this::view);
     }
 
     @Transactional(readOnly = true)

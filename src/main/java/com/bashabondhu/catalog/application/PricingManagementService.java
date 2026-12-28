@@ -29,7 +29,6 @@ import java.util.Set;
 import java.util.UUID;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -51,18 +50,7 @@ public class PricingManagementService {
 
     @Transactional(readOnly = true)
     public Page<PricingServiceView> overview(String query, Boolean active, Pageable pageable) {
-        Specification<ServiceOffering> filters = (root, criteria, builder) -> {
-            List<jakarta.persistence.criteria.Predicate> terms = new ArrayList<>();
-            if (query != null && !query.isBlank()) {
-                String pattern = "%" + query.trim().toLowerCase() + "%";
-                terms.add(builder.or(builder.like(builder.lower(root.get("name")), pattern),
-                        builder.like(builder.lower(root.get("categorySlug")), pattern),
-                        builder.like(builder.lower(root.get("slug")), pattern)));
-            }
-            if (active != null) terms.add(builder.equal(root.get("active"), active));
-            return builder.and(terms.toArray(jakarta.persistence.criteria.Predicate[]::new));
-        };
-        Page<ServiceOffering> page = services.findAll(filters, pageable);
+        Page<ServiceOffering> page = services.search(query, null, active, pageable);
         if (page.isEmpty()) return page.map(service -> null);
         List<UUID> ids = page.getContent().stream().map(ServiceOffering::getId).toList();
         List<ServicePricingVersion> versions = pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(ids);

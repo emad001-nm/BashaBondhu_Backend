@@ -59,6 +59,7 @@ public class LocationManagementService {
         validateUnique(request.parentId(), request.code(), id);
         String before = describe(node);
         node.update(request.name().trim(), request.code().trim(), request.regionalOperatorId());
+        locations.save(node);
         audit(actorId, "LOCATION_UPDATED", node, before, describe(node), remoteAddress);
         return view(node);
     }
@@ -70,6 +71,7 @@ public class LocationManagementService {
         if (node.isActive() == active) return view(node);
         String before = node.isActive() ? "ACTIVE" : "INACTIVE";
         node.setActive(active);
+        locations.save(node);
         audit(actorId, active ? "LOCATION_ACTIVATED" : "LOCATION_DEACTIVATED", node, before,
                 (active ? "ACTIVE" : "INACTIVE") + ": " + reason.trim(), remoteAddress);
         return view(node);
@@ -84,13 +86,12 @@ public class LocationManagementService {
             validateOperator(row.regionalOperatorId());
             validateUnique(parentId, row.code(), null);
             LocationNode node = new LocationNode(parentId, row.name().trim(), row.code().trim(), row.level(), row.regionalOperatorId());
-            node = locations.saveAndFlush(node);
+            node = locations.save(node);
             pending.add(node);
         }
-        List<LocationNode> saved = locations.saveAll(pending);
         audits.save(new AdminAuditRecord(actorId, "LOCATIONS_IMPORTED", "LOCATION", "BATCH", null,
-                "Imported " + saved.size() + " location rows", remoteAddress));
-        return saved.size();
+                "Imported " + pending.size() + " location rows", remoteAddress));
+        return pending.size();
     }
 
     private void validateParent(UUID parentId, LocationLevel level) {

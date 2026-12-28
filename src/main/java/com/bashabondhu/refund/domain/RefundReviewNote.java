@@ -1,15 +1,37 @@
 package com.bashabondhu.refund.domain;
 
-import jakarta.persistence.*;import java.time.Instant;import java.util.UUID;
-@Entity @Table(name="refund_review_notes",indexes=@Index(name="ix_refund_review_notes_time",columnList="refund_id,created_at"))
-public class RefundReviewNote{
- @Id @GeneratedValue(strategy=GenerationType.UUID)private UUID id;
- @Column(name="refund_id",nullable=false)private UUID refundId;
- @Column(name="note_type",nullable=false,length=24)private String noteType;
- @Column(nullable=false,length=1500)private String note;
- @Column(name="created_by",nullable=false)private UUID createdBy;
- @Column(name="created_at",nullable=false,updatable=false)private Instant createdAt;
- protected RefundReviewNote(){}
- public RefundReviewNote(UUID refundId,String type,String note,UUID actor){this.refundId=refundId;noteType=type;this.note=note;createdBy=actor;createdAt=Instant.now();}
- public UUID getId(){return id;}public UUID getRefundId(){return refundId;}public String getNoteType(){return noteType;}public String getNote(){return note;}public UUID getCreatedBy(){return createdBy;}public Instant getCreatedAt(){return createdAt;}
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
+import java.time.Instant;
+import java.util.UUID;
+
+@Document(collection = "refund_review_notes")
+@CompoundIndex(name = "ix_refund_review_notes_time", def = "{'refund_id': 1, 'created_at': -1}")
+public class RefundReviewNote {
+    @Id private UUID id;
+    @Field("refund_id") private UUID refundId;
+    @Field("note_type") private String noteType;
+    private String note;
+    @Field("created_by") private UUID createdBy;
+    @Field("created_at") private Instant createdAt;
+
+    protected RefundReviewNote() {}
+
+    public RefundReviewNote(UUID refundId, String type, String note, UUID actor) {
+        this.id = UUID.randomUUID();
+        this.refundId = refundId;
+        this.noteType = type;
+        this.note = note;
+        this.createdBy = actor;
+        this.createdAt = Instant.now();
+    }
+
+    public UUID getId() { return id; }
+    public UUID getRefundId() { return refundId; }
+    public String getNoteType() { return noteType; }
+    public String getNote() { return note; }
+    public UUID getCreatedBy() { return createdBy; }
+    public Instant getCreatedAt() { return createdAt; }
 }

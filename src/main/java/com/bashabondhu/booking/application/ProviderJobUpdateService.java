@@ -90,6 +90,7 @@ public class ProviderJobUpdateService {
         if (!request.approved() && (request.reason() == null || request.reason().isBlank()))
             throw new ConflictException("Add a reason when declining extra work.");
         update.decide(customerId, request.approved(), request.reason() == null ? null : request.reason().trim());
+        update = updates.save(update);
         audits.save(new AdminAuditRecord(customerId, "EXTRA_WORK_" + (request.approved() ? "APPROVED" : "REJECTED"),
                 "PROVIDER_JOB_UPDATE", updateId.toString(), ProviderJobUpdateStatus.PENDING_CUSTOMER_APPROVAL.name(),
                 update.getStatus().name(), remote));

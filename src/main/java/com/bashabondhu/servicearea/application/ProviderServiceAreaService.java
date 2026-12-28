@@ -61,6 +61,7 @@ public class ProviderServiceAreaService {
             if (item.isAvailable() != shouldBeAvailable || !selected.contains(item.getLocationId())) {
                 boolean previous = item.isAvailable(); item.setAvailable(shouldBeAvailable);
                 if (!selected.contains(item.getLocationId())) item.setTravelDistanceKm(null);
+                areas.save(item);
                 audits.save(new AdminAuditRecord(providerId, shouldBeAvailable ? "PROVIDER_AREA_ENABLED" : "PROVIDER_AREA_DISABLED",
                         "SERVICE_AREA", item.getLocationId().toString(), Boolean.toString(previous),
                         "available=" + shouldBeAvailable, remoteAddress));

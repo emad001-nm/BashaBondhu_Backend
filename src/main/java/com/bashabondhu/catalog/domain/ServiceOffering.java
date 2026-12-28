@@ -1,63 +1,50 @@
 package com.bashabondhu.catalog.domain;
 
-import jakarta.persistence.*;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
+import org.springframework.data.mongodb.core.index.Indexed;
+import org.springframework.data.mongodb.core.mapping.Document;
+import org.springframework.data.mongodb.core.mapping.Field;
 import java.math.BigDecimal;
 import java.time.Instant;
-import java.util.UUID;
-import java.util.Locale;
-import java.util.Objects;
 import java.util.ArrayList;
 import java.util.List;
-import org.hibernate.annotations.Check;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.UUID;
 
-@Entity
-@Check(constraints = "(starting_price IS NULL OR starting_price >= 0) AND (estimated_minutes IS NULL OR estimated_minutes > 0)")
-@Table(name = "services", indexes = {
-        @Index(name = "ix_services_category_active", columnList = "category_slug, active"),
-        @Index(name = "ix_services_active_name", columnList = "active, name")
+@Document(collection = "services")
+@CompoundIndexes({
+        @CompoundIndex(name = "ix_services_category_active", def = "{'category_slug': 1, 'active': 1}"),
+        @CompoundIndex(name = "ix_services_active_name", def = "{'active': 1, 'name': 1}")
 })
 public class ServiceOffering {
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
-    @Column(name = "category_slug", nullable = false, length = 80)
+    @Field("category_slug")
     private String categorySlug;
-    @Column(nullable = false, length = 120)
     private String name;
-    @Column(nullable = false, unique = true, length = 140)
+    @Indexed(unique = true)
     private String slug;
-    @Column(nullable = false, length = 2000)
     private String description;
-    @Enumerated(EnumType.STRING)
-    @Column(name = "pricing_method", nullable = false, length = 32)
+    @Field("pricing_method")
     private PricingMethod pricingMethod;
-    @Column(name = "starting_price", precision = 12, scale = 2)
+    @Field("starting_price")
     private BigDecimal startingPrice;
-    @Column(name = "estimated_minutes")
+    @Field("estimated_minutes")
     private Integer estimatedMinutes;
-    @ElementCollection
-    @CollectionTable(name = "service_included_tasks", joinColumns = @JoinColumn(name = "service_id"))
-    @OrderColumn(name = "task_order")
-    @Column(name = "task", nullable = false, length = 200)
+    @Field("included_tasks")
     private List<String> includedTasks = new ArrayList<>();
-    @ElementCollection
-    @CollectionTable(name = "service_excluded_tasks", joinColumns = @JoinColumn(name = "service_id"))
-    @OrderColumn(name = "task_order")
-    @Column(name = "task", nullable = false, length = 200)
+    @Field("excluded_tasks")
     private List<String> excludedTasks = new ArrayList<>();
-    @ElementCollection
-    @CollectionTable(name = "service_requirements", joinColumns = @JoinColumn(name = "service_id"))
-    @OrderColumn(name = "requirement_order")
-    @Column(name = "requirement", nullable = false, length = 200)
     private List<String> requirements = new ArrayList<>();
-    @Column(name = "warranty_eligible", nullable = false)
+    @Field("warranty_eligible")
     private boolean warrantyEligible;
-    @Column(nullable = false)
     private boolean active;
-    @Column(name = "created_at", nullable = false, updatable = false)
+    @Field("created_at")
     private Instant createdAt;
-
-    @Column(name = "updated_at", nullable = false)
+    @Field("updated_at")
     private Instant updatedAt;
 
     protected ServiceOffering() {}
@@ -67,6 +54,7 @@ public class ServiceOffering {
                            PricingMethod pricingMethod, BigDecimal startingPrice,
                            Integer estimatedMinutes, List<String> includedTasks, List<String> excludedTasks,
                            List<String> requirements, boolean warrantyEligible, boolean active) {
+        this.id = UUID.randomUUID();
         this.categorySlug = requireText(categorySlug, "Service category is required.").toLowerCase(Locale.ROOT);
         this.name = requireText(name, "Service name is required.");
         this.slug = requireText(slug, "Service slug is required.").toLowerCase(Locale.ROOT);
@@ -80,6 +68,8 @@ public class ServiceOffering {
         replaceItems(this.requirements, requirements, "Requirements");
         this.warrantyEligible = warrantyEligible;
         this.active = active;
+        this.createdAt = Instant.now();
+        this.updatedAt = this.createdAt;
     }
 
     /** Full state constructor for controlled reconstitution and mapping. */
@@ -115,21 +105,20 @@ public class ServiceOffering {
         replaceItems(this.excludedTasks, excludedTasks, "Excluded tasks");
         replaceItems(this.requirements, requirements, "Requirements");
         this.warrantyEligible = warrantyEligible;
+        this.updatedAt = Instant.now();
     }
 
-    public void setActive(boolean active) { this.active = active; }
+    public void setActive(boolean active) {
+        this.active = active;
+        this.updatedAt = Instant.now();
+    }
 
     public void updateDescription(String description) {
         String validDescription = requireText(description, "Service description is required.");
         if (validDescription.length() > 2000) throw new IllegalArgumentException("Service description must be 2000 characters or fewer.");
         this.description = validDescription;
+        this.updatedAt = Instant.now();
     }
-
-    @PrePersist
-    void onCreate() { createdAt = Instant.now(); updatedAt = createdAt; }
-
-    @PreUpdate
-    void onUpdate() { updatedAt = Instant.now(); }
 
     private static String requireText(String value, String message) {
         if (value == null || value.isBlank()) throw new IllegalArgumentException(message);

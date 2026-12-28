@@ -65,6 +65,7 @@ public class QuotationWorkflowService {
             QuotationStatus previous = quotation.getStatus() == QuotationStatus.SENT
                     ? QuotationStatus.SUBMITTED : quotation.getStatus();
             quotation.changeStatus(QuotationStatus.EXPIRED);
+            quotations.save(quotation);
             quotationHistory.save(new QuotationStatusHistory(quotation.getId(), previous, QuotationStatus.EXPIRED,
                     "Quotation validity elapsed.", SYSTEM_ACTOR));
         }
@@ -114,6 +115,7 @@ public class QuotationWorkflowService {
         if (validityDays < 1 || validityDays > maximumValidityDays)
             throw new ConflictException("Quotation validity must be between 1 and " + maximumValidityDays + " days.");
         quotation.submit(Instant.now().plusSeconds(validityDays * 86400L));
+        quotation = quotations.save(quotation);
         quotationHistory.save(new QuotationStatusHistory(quotationId, QuotationStatus.DRAFT, QuotationStatus.SUBMITTED,
                 "Provider submitted quotation.", providerId));
         return participantView(quotation);
@@ -134,6 +136,7 @@ public class QuotationWorkflowService {
             throw new ConflictException("The quotation total exceeds the supported amount.");
         quotation.editDraft(labor, material, additional, request.workDescription().trim(),
                 request.estimatedDurationMinutes(), request.termsAndConditions().trim());
+        quotation = quotations.save(quotation);
         quotationHistory.save(new QuotationStatusHistory(quotationId, QuotationStatus.DRAFT, QuotationStatus.DRAFT,
                 "Provider edited quotation draft.", providerId));
         return participantView(quotation);
@@ -166,6 +169,7 @@ public class QuotationWorkflowService {
             throw new ConflictException("Only a submitted, undecided quotation can be reviewed.");
         if (quotation.getValidUntil().isBefore(Instant.now())) {
             quotation.changeStatus(QuotationStatus.EXPIRED);
+            quotation = quotations.save(quotation);
             quotationHistory.save(new QuotationStatusHistory(quotationId, QuotationStatus.SUBMITTED,
                     QuotationStatus.EXPIRED, "Quotation validity elapsed.", customerId));
             return participantView(quotation);
@@ -177,17 +181,20 @@ public class QuotationWorkflowService {
             throw new ConflictException("This booking already has a provider or is no longer pending.");
 
         quotation.changeStatus(request.status());
+        quotation = quotations.save(quotation);
         quotationHistory.save(new QuotationStatusHistory(quotationId, QuotationStatus.SUBMITTED, request.status(),
                 request.reason() == null || request.reason().isBlank() ? "Customer accepted the quotation." : request.reason().trim(), customerId));
         if (request.status() == QuotationStatus.ACCEPTED) {
             availability.requireAvailable(quotation.getProviderId(), booking);
             booking.acceptQuotation(quotation.getProviderId(), quotation.getAmount());
+            bookings.save(booking);
             bookingHistory.save(new BookingStatusHistory(booking.getId(), BookingStatus.PENDING,
                     BookingStatus.PROVIDER_ASSIGNED, "Customer accepted quotation " + quotation.getReference() + ".",
                     customerId, Role.CUSTOMER.name()));
             for (Quotation other : quotations.findAllByBookingIdOrderByCreatedAtAsc(booking.getId())) {
                 if (!other.getId().equals(quotationId) && other.getStatus() == QuotationStatus.SUBMITTED) {
                     other.changeStatus(QuotationStatus.REJECTED);
+                    quotations.save(other);
                     quotationHistory.save(new QuotationStatusHistory(other.getId(), QuotationStatus.SUBMITTED,
                             QuotationStatus.REJECTED, "Another quotation was accepted for this booking.", customerId));
                 }

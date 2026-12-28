@@ -67,6 +67,7 @@ public class PasswordResetService {
                 .filter(account -> account.isActive())
                 .orElseThrow(() -> new ConflictException("The recovery code is invalid or expired."));
         user.updatePasswordHash(encoder.encode(newPassword));
+        users.save(user);
         redis.delete(codeKey);
         redis.delete(attemptsKey);
         redis.delete("auth:password-reset:cooldown:" + email);
