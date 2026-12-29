@@ -27,7 +27,7 @@ public class DisputeCase {
     @Field("decision_reason") private String decisionReason;
     @Field("resolved_by") private UUID resolvedBy;
     @Field("resolved_at") private Instant resolvedAt;
-    @Field("created_at") private Instant createdAt;
+    @Field("created_at") @Indexed(name = "ix_dispute_created") private Instant createdAt;
     @Field("updated_at") private Instant updatedAt;
     @Version private Long version;
 

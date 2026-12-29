@@ -62,6 +62,7 @@ public class Booking {
     @Field("dispute_summary")
     private String disputeSummary;
     @Field("created_at")
+    @Indexed(name = "ix_bookings_created")
     private Instant createdAt;
     @Field("updated_at")
     private Instant updatedAt;

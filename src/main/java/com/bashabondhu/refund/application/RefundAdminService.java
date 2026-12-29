@@ -84,7 +84,28 @@ public class RefundAdminService {
     public Page<View> list(String query, RefundStatus status, Pageable pageable) {
         String q = query == null ? "" : query.trim();
         Set<UUID> userIds = matchingUsers(q);
-        return refunds.search(q, userIds, status, pageable).map(this::view);
+        Page<RefundRequest> page = refunds.search(q, userIds, status, pageable);
+        List<RefundRequest> rows = page.getContent();
+        Set<UUID> paymentIds = new HashSet<>(), bookingIds = new HashSet<>(), userLookupIds = new HashSet<>(), refundIds = new HashSet<>();
+        for (RefundRequest row : rows) {
+            if (row.getPaymentId() != null) paymentIds.add(row.getPaymentId());
+            if (row.getBookingId() != null) bookingIds.add(row.getBookingId());
+            if (row.getRequestedBy() != null) userLookupIds.add(row.getRequestedBy());
+            if (row.getProviderId() != null) userLookupIds.add(row.getProviderId());
+            refundIds.add(row.getId());
+        }
+        Map<UUID, PaymentTransaction> paymentMap = payments.findAllById(paymentIds).stream()
+                .collect(java.util.stream.Collectors.toMap(PaymentTransaction::getId, p -> p));
+        Map<UUID, Booking> bookingMap = bookings.findAllById(bookingIds).stream()
+                .collect(java.util.stream.Collectors.toMap(Booking::getId, b -> b));
+        Map<UUID, UserAccount> userMap = users.findAllById(userLookupIds).stream()
+                .collect(java.util.stream.Collectors.toMap(UserAccount::getId, u -> u));
+        Map<UUID, Long> evidenceCounts = evidence.findByRefundIdIn(refundIds).stream()
+                .collect(java.util.stream.Collectors.groupingBy(RefundEvidence::getRefundId, java.util.stream.Collectors.counting()));
+        List<View> result = rows.stream().map(row -> view(row, paymentMap.get(row.getPaymentId()),
+                bookingMap.get(row.getBookingId()), userMap.get(row.getRequestedBy()), userMap.get(row.getProviderId()),
+                evidenceCounts.getOrDefault(row.getId(), 0L))).toList();
+        return new org.springframework.data.domain.PageImpl<>(result, pageable, page.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -195,6 +216,11 @@ public class RefundAdminService {
         Booking booking = refund.getBookingId() == null ? null : bookings.findById(refund.getBookingId()).orElse(null);
         UserAccount customer = users.findById(refund.getRequestedBy()).orElse(null);
         UserAccount provider = refund.getProviderId() == null ? null : users.findById(refund.getProviderId()).orElse(null);
+        return view(refund, payment, booking, customer, provider,
+                evidence.findByRefundIdOrderByUploadedAtDesc(refund.getId()).size());
+    }
+    private View view(RefundRequest refund, PaymentTransaction payment, Booking booking,
+                      UserAccount customer, UserAccount provider, long evidenceCount) {
         return new View(refund.getId(), refund.getRefundReference(), refund.getPaymentId(),
                 payment == null ? null : payment.getTransactionId(),
                 payment == null ? null : payment.getGatewayReference(),
@@ -205,7 +231,7 @@ public class RefundAdminService {
                 refund.getAmount(), refund.getCurrency(), refund.getRequestReason(),
                 refund.getDisputeReference(), refund.getDisputeResolutionSummary(),
                 refund.getStatus(), refund.getExecutionReference(),
-                evidence.findByRefundIdOrderByUploadedAtDesc(refund.getId()).size(),
+                evidenceCount,
                 refund.getCreatedAt(), refund.getUpdatedAt());
     }
     private Evidence evidenceView(RefundEvidence item) {

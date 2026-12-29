@@ -101,7 +101,11 @@ public class ServiceDetailsService {
         var providersFuture = CompletableFuture.supplyAsync(
                 () -> publicProviders.providersForService(svc.getId(), 6), executor);
 
-        List<ServiceCategory> allCats = catsFuture.join();
+        List<ServiceCategory> loadedCategories = catsFuture.join();
+        Set<UUID> activeRootIds = loadedCategories.stream().filter(c -> c.getParentId() == null)
+                .map(ServiceCategory::getId).collect(Collectors.toSet());
+        List<ServiceCategory> allCats = loadedCategories.stream()
+                .filter(c -> c.getParentId() == null || activeRootIds.contains(c.getParentId())).toList();
         Map<String, ServiceCategory> bySlug = new HashMap<>();
         Map<UUID, ServiceCategory> byId = new HashMap<>();
         for (ServiceCategory c : allCats) {
@@ -109,6 +113,7 @@ public class ServiceDetailsService {
             byId.put(c.getId(), c);
         }
         ServiceCategory cat = bySlug.get(svc.getCategorySlug().toLowerCase(Locale.ROOT));
+        if (cat == null) throw new NotFoundException("Service category is not active.");
         ServiceCategory parent = (cat != null && cat.getParentId() != null) ? byId.get(cat.getParentId()) : cat;
 
         BigDecimal effectivePrice = priceFuture.join()
@@ -162,8 +167,7 @@ public class ServiceDetailsService {
         List<PublicProviderView> availableProViews = providersFuture.join();
 
         String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
-                ? cat.getImageUrl()
-                : (parent != null ? parent.getImageUrl() : null);
+                ? cat.getImageUrl() : null;
         String iconKey = (cat != null && cat.getIconKey() != null && !cat.getIconKey().isBlank())
                 ? cat.getIconKey()
                 : (parent != null ? parent.getIconKey() : null);

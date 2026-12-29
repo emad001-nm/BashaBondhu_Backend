@@ -1,5 +1,7 @@
 package com.bashabondhu.provider.api;
 
+import com.bashabondhu.admin.api.AdminAccountInsightsView;
+import com.bashabondhu.admin.application.AdminAccountInsightsService;
 import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.provider.application.ProviderManagementService;
 import jakarta.validation.Valid;
@@ -22,8 +24,12 @@ import java.util.UUID;
 @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_PROVIDER_VIEW','PERM_PROVIDER_MANAGE','PERM_AUDIT_VIEW')")
 public class ProviderAdminController {
     private final ProviderManagementService providers;
+    private final AdminAccountInsightsService insights;
 
-    public ProviderAdminController(ProviderManagementService providers) { this.providers = providers; }
+    public ProviderAdminController(ProviderManagementService providers, AdminAccountInsightsService insights) {
+        this.providers = providers;
+        this.insights = insights;
+    }
 
     @GetMapping
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_VIEW')")
@@ -46,8 +52,12 @@ public class ProviderAdminController {
         return providers.history(id, PageRequest.of(page, size));
     }
 
+    @GetMapping("/{id}/insights")
+    @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_VIEW')")
+    public AdminAccountInsightsView insights(@PathVariable UUID id) { return insights.forProvider(id); }
+
     @PatchMapping("/{id}/status")
-    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_PROVIDER_MANAGE')")
     public ProviderAccountView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeProviderStatusRequest request,

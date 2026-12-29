@@ -80,7 +80,11 @@ public class PayoutAdminService {
         long total = mongo.count(mongoQuery, PayoutRequest.class);
         mongoQuery.with(pageable);
         List<PayoutRequest> rows = mongo.find(mongoQuery, PayoutRequest.class);
-        return PageableExecutionUtils.getPage(rows, pageable, () -> total).map(this::view);
+        Set<UUID> rowProviderIds = rows.stream().map(PayoutRequest::getProviderId).filter(Objects::nonNull).collect(java.util.stream.Collectors.toSet());
+        Map<UUID, UserAccount> providerMap = new HashMap<>();
+        users.findAllById(rowProviderIds).forEach(provider -> providerMap.put(provider.getId(), provider));
+        List<View> result = rows.stream().map(payout -> view(payout, providerMap.get(payout.getProviderId()))).toList();
+        return new org.springframework.data.domain.PageImpl<>(result, pageable, total);
     }
 
     @Transactional(readOnly = true)
@@ -198,6 +202,10 @@ public class PayoutAdminService {
 
     private View view(PayoutRequest payout) {
         UserAccount provider = users.findById(payout.getProviderId()).orElse(null);
+        return view(payout, provider);
+    }
+
+    private View view(PayoutRequest payout, UserAccount provider) {
         return new View(payout.getId(), payout.getRequestReference(), payout.getProviderId(),
                 provider == null ? null : provider.getFullName(), provider == null ? null : provider.getEmail(),
                 payout.getAmount(), payout.getCurrency(), payout.getPayoutMethod(), payout.getAccountHolder(),

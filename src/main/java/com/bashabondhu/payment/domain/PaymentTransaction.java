@@ -29,7 +29,7 @@ public class PaymentTransaction {
     @Field("gateway_reference") private String gatewayReference;
     private PaymentStatus status;
     @Field("failure_reason") private String failureReason;
-    @Field("created_at") private Instant createdAt;
+    @Field("created_at") @Indexed(name = "ix_payment_created") private Instant createdAt;
     @Field("updated_at") private Instant updatedAt;
     @Version private Long version;
 

@@ -28,7 +28,7 @@ public class PayoutRequest {
     private PayoutStatus status;
     @Field("information_status") private PayoutInformationStatus informationStatus;
     @Field("transfer_reference") private String transferReference;
-    @Field("created_at") private Instant createdAt;
+    @Field("created_at") @Indexed(name = "ix_payout_created") private Instant createdAt;
     @Field("updated_at") private Instant updatedAt;
     @Version private Long version;
 

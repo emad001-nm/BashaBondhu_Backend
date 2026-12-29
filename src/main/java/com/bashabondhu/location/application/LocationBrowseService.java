@@ -19,16 +19,18 @@ public class LocationBrowseService {
         this.locations = locations; this.coverageRepository = coverageRepository;
     }
     public List<LocationBrowseView> browse(UUID parentId, com.bashabondhu.location.domain.LocationLevel level, String query) {
-        List<LocationNode> active = locations.findAllByOrderByLevelAscNameAsc().stream().filter(LocationNode::isActive).toList();
-        Map<UUID, LocationNode> byId = new HashMap<>(); active.forEach(item -> byId.put(item.getId(), item));
-        Map<UUID, ServiceAreaCoverage> coverage = new HashMap<>();
-        coverageRepository.findAll().forEach(item -> coverage.put(item.getLocationId(), item));
+        List<LocationNode> candidates;
+        if (parentId != null) candidates = locations.findByParentIdOrderByNameAsc(parentId);
+        else if (level != null) candidates = locations.findByLevelAndActiveTrueOrderByNameAsc(level);
+        else candidates = locations.findByParentIdIsNullOrderByNameAsc();
         String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
-        return active.stream().filter(item -> parentId == null || Objects.equals(item.getParentId(), parentId))
+        List<LocationNode> active = candidates.stream().filter(LocationNode::isActive)
                 .filter(item -> level == null || item.getLevel() == level)
                 .filter(item -> term.isEmpty() || (item.getName() + " " + item.getCode()).toLowerCase(Locale.ROOT).contains(term))
-                .map(item -> new LocationBrowseView(item.getId(), item.getParentId(), item.getName(), item.getCode(), item.getLevel(), status(item, byId, coverage)))
                 .toList();
+        Map<UUID, LocationNode> byId = ancestorsFor(active);
+        Map<UUID, ServiceAreaCoverage> coverage = coverageFor(byId.keySet());
+        return active.stream().map(item -> new LocationBrowseView(item.getId(), item.getParentId(), item.getName(), item.getCode(), item.getLevel(), status(item, byId, coverage))).toList();
     }
     public ServiceCoverageStatus status(UUID locationId) {
         LocationNode location = locations.findById(locationId).orElse(null);
@@ -65,5 +67,28 @@ public class LocationBrowseService {
             cursor = cursor.getParentId() == null ? null : byId.get(cursor.getParentId());
         }
         return ServiceCoverageStatus.NOT_AVAILABLE;
+    }
+    private Map<UUID, LocationNode> ancestorsFor(Collection<LocationNode> nodes) {
+        Map<UUID, LocationNode> result = new HashMap<>();
+        Set<UUID> next = new HashSet<>();
+        for (LocationNode node : nodes) {
+            result.put(node.getId(), node);
+            if (node.getParentId() != null) next.add(node.getParentId());
+        }
+        for (int depth = 0; depth < 6 && !next.isEmpty(); depth++) {
+            List<LocationNode> parents = locations.findAllById(next);
+            next = new HashSet<>();
+            for (LocationNode parent : parents) {
+                result.put(parent.getId(), parent);
+                if (parent.getParentId() != null && !result.containsKey(parent.getParentId())) next.add(parent.getParentId());
+            }
+        }
+        return result;
+    }
+    private Map<UUID, ServiceAreaCoverage> coverageFor(Collection<UUID> locationIds) {
+        Map<UUID, ServiceAreaCoverage> result = new HashMap<>();
+        if (!locationIds.isEmpty()) coverageRepository.findByLocationIdIn(locationIds)
+                .forEach(item -> result.put(item.getLocationId(), item));
+        return result;
     }
 }

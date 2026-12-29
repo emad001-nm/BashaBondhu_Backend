@@ -26,7 +26,7 @@ public class RefundRequest {
     @Field("dispute_resolution_summary") private String disputeResolutionSummary;
     private RefundStatus status;
     @Field("execution_reference") private String executionReference;
-    @Field("created_at") private Instant createdAt;
+    @Field("created_at") @Indexed(name = "ix_refund_created") private Instant createdAt;
     @Field("updated_at") private Instant updatedAt;
     @Version private Long version;
 

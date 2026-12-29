@@ -12,4 +12,5 @@ public interface ReviewReportRepository extends MongoRepository<ReviewReport, UU
     long countByReviewId(UUID reviewId);
     long countByReviewIdAndStatusIn(UUID reviewId, Collection<ReviewReportStatus> statuses);
     List<ReviewReport> findByReviewIdOrderByCreatedAtDesc(UUID reviewId);
+    List<ReviewReport> findByReviewIdIn(Collection<UUID> reviewIds);
 }

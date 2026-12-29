@@ -115,7 +115,11 @@ public class CatalogListingService {
         var globalProviderCountFuture = locationId != null ? null : CompletableFuture.supplyAsync(
                 () -> users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE), executor);
 
-        List<ServiceCategory> activeCategories = catsFuture.join();
+        List<ServiceCategory> loadedCategories = catsFuture.join();
+        Set<UUID> activeRootIds = loadedCategories.stream().filter(c -> c.getParentId() == null)
+                .map(ServiceCategory::getId).collect(Collectors.toSet());
+        List<ServiceCategory> activeCategories = loadedCategories.stream()
+                .filter(c -> c.getParentId() == null || activeRootIds.contains(c.getParentId())).toList();
         Map<String, ServiceCategory> catBySlug = new HashMap<>();
         Map<UUID, ServiceCategory> catById = new HashMap<>();
         for (ServiceCategory c : activeCategories) {
@@ -213,6 +217,7 @@ public class CatalogListingService {
             if (allowedSlugs != null && !allowedSlugs.contains(svcSlug)) continue;
 
             ServiceCategory cat = catBySlug.get(svcSlug);
+            if (cat == null) continue;
             ServiceCategory parent = (cat != null && cat.getParentId() != null) ? catById.get(cat.getParentId()) : cat;
 
             if (term != null) {
@@ -240,8 +245,7 @@ public class CatalogListingService {
 
             var warranty = warrantyByService.get(svc.getId());
             String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
-                    ? cat.getImageUrl()
-                    : (parent != null ? parent.getImageUrl() : null);
+                    ? cat.getImageUrl() : null;
             String iconKey = (cat != null && cat.getIconKey() != null && !cat.getIconKey().isBlank())
                     ? cat.getIconKey()
                     : (parent != null ? parent.getIconKey() : null);
@@ -290,9 +294,16 @@ public class CatalogListingService {
     private Page<CatalogListingView> defaultPopularPage(Pageable pageable) {
         int limit = pageable.getPageSize();
         long offset = pageable.getOffset();
+        List<ServiceCategory> loadedCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
+        Set<UUID> activeRootIds = loadedCategories.stream().filter(c -> c.getParentId() == null)
+                .map(ServiceCategory::getId).collect(Collectors.toSet());
+        List<ServiceCategory> activeCategories = loadedCategories.stream()
+                .filter(c -> c.getParentId() == null || activeRootIds.contains(c.getParentId())).toList();
+        Set<String> activeCategorySlugs = activeCategories.stream().map(c -> c.getSlug().toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
         List<ServiceOfferingRepository.PopularCatalogRow> ranked =
-                services.findPopularActivePage(limit, offset);
-        long total = services.countByActiveTrue();
+                services.findPopularActivePage(limit, offset, activeCategorySlugs);
+        long total = services.countActiveByCategorySlugs(activeCategorySlugs);
         if (ranked.isEmpty()) return new PageImpl<>(List.of(), pageable, total);
 
         List<UUID> ids = ranked.stream().map(ServiceOfferingRepository.PopularCatalogRow::getId).toList();
@@ -300,7 +311,7 @@ public class CatalogListingService {
         services.findAllById(ids).forEach(service -> servicesById.put(service.getId(), service));
         Map<String, ServiceCategory> categoriesBySlug = new HashMap<>();
         Map<UUID, ServiceCategory> categoriesById = new HashMap<>();
-        categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc().forEach(category -> {
+        activeCategories.forEach(category -> {
             categoriesBySlug.put(category.getSlug().toLowerCase(Locale.ROOT), category);
             categoriesById.put(category.getId(), category);
         });
@@ -332,7 +343,7 @@ public class CatalogListingService {
                     || service.getPricingMethod() == PricingMethod.INSPECTION_REQUIRED) price = null;
             var warranty = warranties.get(service.getId());
             String image = category != null && category.getImageUrl() != null && !category.getImageUrl().isBlank()
-                    ? category.getImageUrl() : parent == null ? null : parent.getImageUrl();
+                    ? category.getImageUrl() : null;
             String icon = category != null && category.getIconKey() != null && !category.getIconKey().isBlank()
                     ? category.getIconKey() : parent == null ? null : parent.getIconKey();
             Double rating = row.getAverageRating() == null ? null : Math.round(row.getAverageRating() * 10.0) / 10.0;

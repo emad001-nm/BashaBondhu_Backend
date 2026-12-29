@@ -38,6 +38,7 @@ public class UserAccount {
     private boolean emailVerified = false;
 
     @Field("created_at")
+    @Indexed(name = "ix_users_created")
     private Instant createdAt;
 
     @Field("updated_at")

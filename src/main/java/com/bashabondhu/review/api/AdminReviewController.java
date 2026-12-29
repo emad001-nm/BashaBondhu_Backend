@@ -44,19 +44,21 @@ public class AdminReviewController {
     public Detail detail(@PathVariable UUID id) { return reviews.detail(id); }
 
     @PatchMapping("/{id}/decision")
-    @CacheEvict(cacheNames = {"public-homepage-meta", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"public-homepage-meta", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public View moderateReview(@AuthenticationPrincipal UUID actor, @PathVariable UUID id,
             @Valid @RequestBody ReviewDecision request, jakarta.servlet.http.HttpServletRequest http) {
         return reviews.moderateReview(actor, id, request, http.getRemoteAddr());
     }
 
     @PatchMapping("/responses/{responseId}/decision")
+    @CacheEvict(cacheNames = {"public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderResponse moderateResponse(@AuthenticationPrincipal UUID actor, @PathVariable UUID responseId,
             @Valid @RequestBody ResponseDecision request, jakarta.servlet.http.HttpServletRequest http) {
         return reviews.moderateResponse(actor, responseId, request, http.getRemoteAddr());
     }
 
     @PatchMapping("/reports/{reportId}/decision")
+    @CacheEvict(cacheNames = {"public-homepage-meta", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public Report moderateReport(@AuthenticationPrincipal UUID actor, @PathVariable UUID reportId,
             @Valid @RequestBody ReportDecision request, jakarta.servlet.http.HttpServletRequest http) {
         return reviews.moderateReport(actor, reportId, request, http.getRemoteAddr());

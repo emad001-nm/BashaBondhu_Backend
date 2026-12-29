@@ -6,12 +6,14 @@ import java.util.List;
 import java.util.Locale;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Seeds the initial editable catalogue once without overwriting later Admin changes. */
 @Component
+@Order(15)
 @ConditionalOnProperty(prefix = "app.catalog-seed", name = "enabled", havingValue = "true")
 public class DefaultServiceCategorySeeder implements ApplicationRunner {
     private final ServiceCategoryRepository categories;

@@ -10,6 +10,7 @@ import java.util.UUID;
 
 public interface ProviderReviewResponseRepository extends MongoRepository<ProviderReviewResponse, UUID> {
     Optional<ProviderReviewResponse> findByReviewId(UUID reviewId);
+    List<ProviderReviewResponse> findByReviewIdIn(Collection<UUID> reviewIds);
     List<ProviderReviewResponse> findAllByReviewIdInAndStatus(Collection<UUID> reviewIds, ProviderResponseStatus status);
     long countByStatus(ProviderResponseStatus status);
 }

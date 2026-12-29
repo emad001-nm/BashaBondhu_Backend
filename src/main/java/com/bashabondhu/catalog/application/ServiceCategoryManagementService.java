@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -28,8 +29,12 @@ public class ServiceCategoryManagementService {
     @Transactional(readOnly = true)
     @Cacheable(cacheNames = "admin-service-categories", key = "#activeOnly")
     public List<ServiceCategoryView> list(boolean activeOnly) {
-        return (activeOnly ? categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc()
-                : categories.findAllByOrderByParentIdAscDisplayOrderAscNameAsc()).stream().map(this::view).toList();
+        List<ServiceCategory> rows = activeOnly ? categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc()
+                : categories.findAllByOrderByParentIdAscDisplayOrderAscNameAsc();
+        Set<UUID> activeParents = activeOnly ? rows.stream().filter(c -> c.getParentId() == null)
+                .map(ServiceCategory::getId).collect(java.util.stream.Collectors.toSet()) : Set.of();
+        return rows.stream().filter(c -> !activeOnly || c.getParentId() == null || activeParents.contains(c.getParentId()))
+                .map(this::view).toList();
     }
 
     @Transactional
@@ -59,8 +64,8 @@ public class ServiceCategoryManagementService {
     @Transactional
     public ServiceCategoryView changeStatus(UUID actorId, UUID id, boolean active, String reason, String remoteAddress) {
         ServiceCategory category = requireCategory(id);
-        if (!active && categories.existsByParentId(id))
-            throw new ConflictException("Move or deactivate subcategories before deactivating this category.");
+        if (!active && categories.existsByParentIdAndActiveTrue(id))
+            throw new ConflictException("Deactivate active subcategories before deactivating this category.");
         if (category.isActive() != active) {
             boolean previous = category.isActive();
             category.setActive(active);

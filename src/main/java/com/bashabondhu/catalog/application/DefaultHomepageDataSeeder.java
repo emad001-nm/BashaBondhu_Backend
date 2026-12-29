@@ -13,6 +13,7 @@ import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Set;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.core.annotation.Order;
@@ -21,9 +22,8 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Seeds initial starter services (only when services table is empty), and
- * initial division coverage rules (only when coverages table is empty).
- * Never overwrites Admin edits on subsequent startups.
+ * Seeds missing demonstration service slugs and initial division coverage rules.
+ * Existing service records and Admin edits are retained on subsequent startups.
  */
 @Component
 @Order(20)
@@ -52,7 +52,6 @@ public class DefaultHomepageDataSeeder implements ApplicationRunner {
     }
 
     private void seedInitialServices() {
-        if (services.count() > 0) return;
         List<ServiceSeed> defaults = List.of(
                 new ServiceSeed(
                         "ac-servicing",
@@ -78,6 +77,84 @@ public class DefaultHomepageDataSeeder implements ApplicationRunner {
                         List.of("Circuit inspection & continuity test", "Switch or socket tightening/replacement", "Basic load safety check"),
                         List.of("Heavy concealed rewiring materials", "Main meter upgrades"),
                         List.of("Access to the DB box / breaker panel"),
+                        false
+                ),
+                new ServiceSeed(
+                        "fan-installation",
+                        "Ceiling Fan Installation",
+                        "ceiling-fan-installation",
+                        "Secure ceiling fan installation with wiring, balancing, and a safe operating check.",
+                        PricingMethod.STARTING_FROM,
+                        new BigDecimal("450"),
+                        60,
+                        List.of("Mounting and wiring check", "Fan balance adjustment", "Speed and safety test"),
+                        List.of("Fan unit and extended wiring materials"),
+                        List.of("Confirm the ceiling hook or bracket is accessible"),
+                        false
+                ),
+                new ServiceSeed(
+                        "light-installation",
+                        "Light Fixture Installation",
+                        "light-fixture-installation",
+                        "Install or replace indoor light fixtures with proper wiring and a final safety check.",
+                        PricingMethod.STARTING_FROM,
+                        new BigDecimal("350"),
+                        45,
+                        List.of("Fixture mounting", "Connection and insulation check", "Switch and light test"),
+                        List.of("Light fixture and ceiling repair"),
+                        List.of("Keep the existing switch and wiring accessible"),
+                        false
+                ),
+                new ServiceSeed(
+                        "switch-replacement",
+                        "Switch Replacement",
+                        "switch-replacement",
+                        "Replace faulty wall switches and check the connection for safe, reliable operation.",
+                        PricingMethod.FIXED_PRICE,
+                        new BigDecimal("250"),
+                        30,
+                        List.of("Isolate the circuit", "Replace one standard switch", "Test the connection"),
+                        List.of("Switch hardware and concealed wiring repair"),
+                        List.of("Keep the distribution board accessible"),
+                        false
+                ),
+                new ServiceSeed(
+                        "socket-repair",
+                        "Power Socket Repair",
+                        "power-socket-repair",
+                        "Diagnose and repair a loose or non-working household socket with a safety test.",
+                        PricingMethod.STARTING_FROM,
+                        new BigDecimal("300"),
+                        35,
+                        List.of("Socket and wiring inspection", "Minor connection repair", "Polarity and power test"),
+                        List.of("New socket hardware and concealed rewiring"),
+                        List.of("Keep the affected socket clear for inspection"),
+                        false
+                ),
+                new ServiceSeed(
+                        "circuit-breaker-repair",
+                        "Circuit Breaker Inspection & Repair",
+                        "circuit-breaker-inspection-repair",
+                        "Inspect tripping breakers and complete an approved repair with a load safety check.",
+                        PricingMethod.INSPECTION_REQUIRED,
+                        null,
+                        60,
+                        List.of("Breaker and load inspection", "Fault diagnosis", "Written estimate before replacement"),
+                        List.of("Replacement breaker and major panel work"),
+                        List.of("Provide clear access to the distribution board"),
+                        false
+                ),
+                new ServiceSeed(
+                        "electrical-troubleshooting",
+                        "Electrical Fault Diagnosis",
+                        "electrical-fault-diagnosis",
+                        "Trace common household electrical faults and explain the repair before work begins.",
+                        PricingMethod.INSPECTION_REQUIRED,
+                        null,
+                        45,
+                        List.of("Circuit and switchboard checks", "Fault source diagnosis", "Repair recommendation"),
+                        List.of("Parts and major concealed wiring work"),
+                        List.of("Describe the affected rooms or circuits when booking"),
                         false
                 ),
                 new ServiceSeed(
@@ -175,13 +252,11 @@ public class DefaultHomepageDataSeeder implements ApplicationRunner {
 
         for (ServiceSeed seed : defaults) {
             if (services.existsBySlugIgnoreCase(seed.slug())) continue;
-            String categorySlug = categories.findBySlugIgnoreCase(seed.categorySlug())
-                    .filter(ServiceCategory::isActive)
-                    .map(ServiceCategory::getSlug)
-                    .orElseGet(() -> categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc().stream()
-                            .findFirst().map(ServiceCategory::getSlug).orElse(seed.categorySlug()));
+            ServiceCategory category = categories.findBySlugIgnoreCase(seed.categorySlug())
+                    .filter(ServiceCategory::isActive).orElse(null);
+            if (category == null) continue;
             services.save(new ServiceOffering(
-                    categorySlug,
+                    category.getSlug(),
                     seed.name(),
                     seed.slug(),
                     seed.description(),
@@ -194,6 +269,41 @@ public class DefaultHomepageDataSeeder implements ApplicationRunner {
                     seed.warrantyEligible(),
                     true
             ));
+        }
+        seedMissingSubcategoryServices();
+    }
+
+    /** Add a usable demo catalog result for active subcategories not represented by any service yet. */
+    private void seedMissingSubcategoryServices() {
+        Set<String> representedCategories = services.findAll().stream()
+                .map(service -> service.getCategorySlug().toLowerCase(java.util.Locale.ROOT))
+                .collect(java.util.stream.Collectors.toSet());
+        List<ServiceCategory> activeCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
+        Set<java.util.UUID> activeParents = activeCategories.stream().filter(category -> category.getParentId() == null)
+                .map(ServiceCategory::getId).collect(java.util.stream.Collectors.toSet());
+        for (ServiceCategory category : activeCategories) {
+            if (category.getParentId() == null || !activeParents.contains(category.getParentId())) continue;
+            String categorySlug = category.getSlug().toLowerCase(java.util.Locale.ROOT);
+            if (representedCategories.contains(categorySlug)) continue;
+            String serviceSlug = "demo-" + categorySlug + "-service";
+            if (services.existsBySlugIgnoreCase(serviceSlug)) continue;
+            String label = category.getName().trim();
+            services.save(new ServiceOffering(
+                    category.getSlug(),
+                    label,
+                    serviceSlug,
+                    "Professional " + label.toLowerCase(java.util.Locale.ROOT)
+                            + " for your home. Share the details and confirm the scope with your provider before work begins.",
+                    PricingMethod.QUOTATION_REQUIRED,
+                    null,
+                    60,
+                    List.of("Provider reviews the requested work", "Scope is agreed before service starts", "Completion check"),
+                    List.of("Replacement parts and work outside the agreed scope"),
+                    List.of("Provide access to the work area", "Describe any specific requirements when requesting service"),
+                    false,
+                    true
+            ));
+            representedCategories.add(categorySlug);
         }
     }
 

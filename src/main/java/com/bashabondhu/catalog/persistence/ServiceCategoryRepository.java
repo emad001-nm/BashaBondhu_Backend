@@ -16,5 +16,6 @@ public interface ServiceCategoryRepository extends MongoRepository<ServiceCatego
     boolean existsBySlugIgnoreCaseAndActiveTrue(String slug);
     boolean existsBySlugIgnoreCaseAndIdNot(String slug, UUID id);
     boolean existsByParentId(UUID parentId);
+    boolean existsByParentIdAndActiveTrue(UUID parentId);
     long countByActiveTrue();
 }

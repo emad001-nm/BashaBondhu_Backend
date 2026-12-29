@@ -34,7 +34,7 @@ public class BookingWorkflowController {
     }
 
     @PostMapping @ResponseStatus(HttpStatus.CREATED) @PreAuthorize("hasRole('CUSTOMER')")
-    @CacheEvict(cacheNames = {"admin-overview", "public-service-details"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public BookingView create(@AuthenticationPrincipal UUID customerId, @Valid @RequestBody CreateBookingRequest request) {
         return workflow.create(customerId, request);
     }
@@ -73,7 +73,7 @@ public class BookingWorkflowController {
         return jobUpdates.decide(customerId, id, updateId, request, http.getRemoteAddr());
     }
     @PatchMapping("/{id}/status") @PreAuthorize("hasAnyRole('CUSTOMER','PROVIDER')")
-    @CacheEvict(cacheNames = {"admin-overview", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public BookingView transition(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
             @Valid @RequestBody BookingTransitionRequest request) {
         return workflow.transition(actorId, id, request);

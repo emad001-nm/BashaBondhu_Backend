@@ -1,5 +1,6 @@
 package com.bashabondhu.admin.api;
 
+import com.bashabondhu.admin.application.AdminAccountInsightsService;
 import com.bashabondhu.admin.application.AdminService;
 import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.auth.domain.Role;
@@ -27,8 +28,12 @@ import org.springframework.format.annotation.DateTimeFormat;
 @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_USER_VIEW','PERM_USER_UPDATE','PERM_CUSTOMER_VIEW','PERM_AUDIT_VIEW','PERM_REPORT_VIEW')")
 public class AdminController {
     private final AdminService admin;
+    private final AdminAccountInsightsService insights;
 
-    public AdminController(AdminService admin) { this.admin = admin; }
+    public AdminController(AdminService admin, AdminAccountInsightsService insights) {
+        this.admin = admin;
+        this.insights = insights;
+    }
 
     @GetMapping("/overview")
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_REPORT_VIEW')")
@@ -56,8 +61,12 @@ public class AdminController {
         return admin.userHistory(id, PageRequest.of(page, size));
     }
 
+    @GetMapping("/users/{id}/insights")
+    @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_USER_VIEW','PERM_CUSTOMER_VIEW')")
+    public AdminAccountInsightsView userInsights(@PathVariable UUID id) { return insights.forUser(id); }
+
     @PatchMapping("/users/{id}/status")
-    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeStatus(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountStatusRequest request,
@@ -66,7 +75,7 @@ public class AdminController {
     }
 
     @PatchMapping("/users/{id}/access")
-    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")
     public AdminUserView changeAccess(@AuthenticationPrincipal UUID actorId, @PathVariable UUID id,
                                       @Valid @RequestBody ChangeAccountAccessRequest request,

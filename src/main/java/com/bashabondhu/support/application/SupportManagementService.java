@@ -76,8 +76,21 @@ public class SupportManagementService {
 
     public Page<Ticket> tickets(String query, SupportTicketStatus status, UUID categoryId,
                                 UUID priorityId, Boolean escalated, Pageable pageable) {
-        return tickets.search(query, status, categoryId, priorityId, escalated, pageable)
-                .map(t -> view(t, false));
+        Page<SupportTicket> page = tickets.search(query, status, categoryId, priorityId, escalated, pageable);
+        List<SupportTicket> rows = page.getContent();
+        Map<UUID, SupportCategory> categoryMap = categories.findAllById(rows.stream()
+                .map(SupportTicket::getCategoryId).filter(Objects::nonNull).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(SupportCategory::getId, c -> c));
+        Map<UUID, SupportPriority> priorityMap = priorities.findAllById(rows.stream()
+                .map(SupportTicket::getPriorityId).filter(Objects::nonNull).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(SupportPriority::getId, p -> p));
+        Map<UUID, UserAccount> agentMap = users.findAllById(rows.stream()
+                .map(SupportTicket::getAssignedAgentId).filter(Objects::nonNull).collect(Collectors.toSet()))
+                .stream().collect(Collectors.toMap(UserAccount::getId, u -> u));
+        List<Ticket> result = rows.stream().map(t -> view(t, false,
+                categoryMap.get(t.getCategoryId()), priorityMap.get(t.getPriorityId()),
+                agentMap.get(t.getAssignedAgentId()))).toList();
+        return new org.springframework.data.domain.PageImpl<>(result, pageable, page.getTotalElements());
     }
 
     public Ticket detail(UUID id) { return view(require(id), true); }
@@ -182,6 +195,10 @@ public class SupportManagementService {
         SupportCategory c = categories.findById(t.getCategoryId()).orElse(null);
         SupportPriority p = priorities.findById(t.getPriorityId()).orElse(null);
         UserAccount a = t.getAssignedAgentId() == null ? null : users.findById(t.getAssignedAgentId()).orElse(null);
+        return view(t, includeHistory, c, p, a);
+    }
+
+    private Ticket view(SupportTicket t, boolean includeHistory, SupportCategory c, SupportPriority p, UserAccount a) {
         List<History> h = includeHistory ? history.findByTicketIdOrderByOccurredAtDesc(t.getId()).stream()
                 .map(x -> new History(x.getId(), x.getActionType(), x.getPreviousValue(), x.getNewValue(),
                         x.getReason(), x.getActorId(), x.getOccurredAt())).toList() : List.of();

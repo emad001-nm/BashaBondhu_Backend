@@ -15,6 +15,7 @@ public interface CustomerReviewRepositoryCustom {
     List<CustomerReviewRepository.ProviderReviewSummary> summarizeByProviders(
             Collection<UUID> providerIds, ReviewVisibility visibility);
     long countBurstFlagged(Instant since, int minimum);
+    Set<UUID> burstCustomerIds(Instant since, int minimum);
     Page<CustomerReview> search(String query, Set<UUID> userIds, ReviewVisibility visibility,
                                 Integer rating, boolean reportedOnly, boolean suspiciousOnly, Pageable pageable);
 }

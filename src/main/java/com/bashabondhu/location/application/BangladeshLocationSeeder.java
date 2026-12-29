@@ -7,11 +7,13 @@ import java.util.List;
 import java.util.Locale;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 /** Initial country, division and district records. Deeper administrative units stay editable/importable in Admin. */
 @Component
+@Order(10)
 public class BangladeshLocationSeeder implements ApplicationRunner {
     private final LocationRepository locations;
     public BangladeshLocationSeeder(LocationRepository locations) { this.locations = locations; }

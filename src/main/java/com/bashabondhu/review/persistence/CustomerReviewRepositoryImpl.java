@@ -76,7 +76,7 @@ public class CustomerReviewRepositoryImpl implements CustomerReviewRepositoryCus
 
     @Override
     public long countBurstFlagged(Instant since, int minimum) {
-        List<UUID> flaggedCustomers = burstCustomerIds(since, minimum);
+        Set<UUID> flaggedCustomers = burstCustomerIds(since, minimum);
         if (flaggedCustomers.isEmpty()) return 0L;
         return mongo.count(new Query(Criteria.where("created_at").gte(since)
                 .and("customer_id").in(flaggedCustomers)), CustomerReview.class);
@@ -107,7 +107,7 @@ public class CustomerReviewRepositoryImpl implements CustomerReviewRepositoryCus
         }
         if (suspiciousOnly) {
             Instant since = Instant.now().minusSeconds(86400);
-            List<UUID> burstCustomers = burstCustomerIds(since, 4);
+            Set<UUID> burstCustomers = burstCustomerIds(since, 4);
             if (burstCustomers.isEmpty()) return Page.empty(pageable);
             filters.add(Criteria.where("customer_id").in(burstCustomers));
             filters.add(Criteria.where("created_at").gte(since));
@@ -120,13 +120,14 @@ public class CustomerReviewRepositoryImpl implements CustomerReviewRepositoryCus
         return PageableExecutionUtils.getPage(rows, pageable, () -> total);
     }
 
-    private List<UUID> burstCustomerIds(Instant since, int minimum) {
+    @Override
+    public Set<UUID> burstCustomerIds(Instant since, int minimum) {
         Aggregation agg = Aggregation.newAggregation(
                 Aggregation.match(Criteria.where("created_at").gte(since)),
                 Aggregation.group("customer_id").count().as("cnt"),
                 Aggregation.match(Criteria.where("cnt").gte(minimum)));
         List<Document> docs = mongo.aggregate(agg, CustomerReview.class, Document.class).getMappedResults();
-        List<UUID> ids = new ArrayList<>(docs.size());
+        Set<UUID> ids = new HashSet<>(docs.size());
         for (Document doc : docs) {
             UUID id = asUuid(doc.get("_id"));
             if (id != null) ids.add(id);

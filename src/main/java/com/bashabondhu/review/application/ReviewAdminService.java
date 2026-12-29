@@ -15,6 +15,7 @@ import com.bashabondhu.review.domain.*;
 import com.bashabondhu.review.persistence.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -57,8 +58,49 @@ public class ReviewAdminService {
                            boolean reportedOnly, boolean suspiciousOnly, Pageable pageable) {
         String q = query == null ? "" : query.trim();
         Set<UUID> userIds = matchingUserIds(q);
-        return reviews.search(q, userIds, visibility, rating, reportedOnly, suspiciousOnly, pageable)
-                .map(this::view);
+        Page<CustomerReview> page = reviews.search(q, userIds, visibility, rating, reportedOnly, suspiciousOnly, pageable);
+        List<CustomerReview> rows = page.getContent();
+        if (rows.isEmpty()) return new PageImpl<>(List.of(), pageable, page.getTotalElements());
+
+        Set<UUID> reviewIds = new HashSet<>(), userKeys = new HashSet<>(), bookingKeys = new HashSet<>(), serviceKeys = new HashSet<>();
+        Instant now = Instant.now(), since = now.minusSeconds(86400);
+        for (CustomerReview row : rows) {
+            reviewIds.add(row.getId()); userKeys.add(row.getCustomerId()); userKeys.add(row.getProviderId());
+            bookingKeys.add(row.getBookingId()); serviceKeys.add(row.getServiceId());
+        }
+        Map<UUID, UserAccount> userMap = indexById(users.findAllById(userKeys), UserAccount::getId);
+        Map<UUID, Booking> bookingMap = indexById(bookings.findAllById(bookingKeys), Booking::getId);
+        Map<UUID, ServiceOffering> serviceMap = indexById(services.findAllById(serviceKeys), ServiceOffering::getId);
+        Map<UUID, ProviderReviewResponse> responseMap = new HashMap<>();
+        responses.findByReviewIdIn(reviewIds).forEach(response -> responseMap.put(response.getReviewId(), response));
+        Map<UUID, long[]> reportCounts = new HashMap<>();
+        reports.findByReviewIdIn(reviewIds).forEach(report -> {
+            long[] counts = reportCounts.computeIfAbsent(report.getReviewId(), ignored -> new long[2]);
+            counts[0]++;
+            if (report.getStatus() == ReviewReportStatus.OPEN || report.getStatus() == ReviewReportStatus.UNDER_REVIEW) counts[1]++;
+        });
+        Set<UUID> burstCustomers = new HashSet<>(reviews.burstCustomerIds(since, 4));
+        List<View> result = rows.stream().map(row -> {
+            UserAccount customer = userMap.get(row.getCustomerId()), provider = userMap.get(row.getProviderId());
+            Booking booking = bookingMap.get(row.getBookingId()); ServiceOffering service = serviceMap.get(row.getServiceId());
+            long[] counts = reportCounts.getOrDefault(row.getId(), new long[2]);
+            boolean pattern = !row.getCreatedAt().isBefore(since) && burstCustomers.contains(row.getCustomerId());
+            ProviderReviewResponse response = responseMap.get(row.getId());
+            return new View(row.getId(), row.getBookingId(), booking == null ? null : booking.getBookingReference(),
+                    row.getCustomerId(), customer == null ? null : customer.getFullName(), customer == null ? null : customer.getEmail(),
+                    row.getProviderId(), provider == null ? null : provider.getFullName(), row.getServiceId(),
+                    service == null ? null : service.getName(), row.getRating(), row.getBody(), row.getVisibility(),
+                    row.getModerationReason(), row.getPolicyReference(), counts[0], counts[1], pattern,
+                    pattern ? "This customer has submitted at least four reviews in the last 24 hours." : null,
+                    response == null ? null : responseView(response), row.getCreatedAt(), row.getUpdatedAt());
+        }).toList();
+        return new PageImpl<>(result, pageable, page.getTotalElements());
+    }
+
+    private static <T> Map<UUID, T> indexById(Iterable<T> values, java.util.function.Function<T, UUID> id) {
+        Map<UUID, T> indexed = new HashMap<>();
+        values.forEach(value -> indexed.put(id.apply(value), value));
+        return indexed;
     }
 
     @Transactional(readOnly = true)

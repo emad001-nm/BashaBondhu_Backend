@@ -10,9 +10,8 @@ import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.payment.api.PaymentAdminDtos.*;
 import com.bashabondhu.payment.domain.*;
 import com.bashabondhu.payment.persistence.*;
-import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
+import java.util.*;
+import java.util.stream.Collectors;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -46,7 +45,21 @@ public class PaymentAdminService {
 
     @Transactional(readOnly = true)
     public Page<View> list(String query, PaymentStatus status, boolean failedOnly, boolean awaitingReconciliation, Pageable pageable) {
-        return payments.search(query, status, failedOnly, awaitingReconciliation, pageable).map(this::view);
+        Page<PaymentTransaction> page = payments.search(query, status, failedOnly, awaitingReconciliation, pageable);
+        List<PaymentTransaction> rows = page.getContent();
+        if (rows.isEmpty()) return page.map(this::view);
+        Set<UUID> paymentIds = rows.stream().map(PaymentTransaction::getId).collect(Collectors.toSet());
+        Set<UUID> customerIds = rows.stream().map(PaymentTransaction::getCustomerId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<UUID> bookingIds = rows.stream().map(PaymentTransaction::getBookingId).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, UserAccount> customerMap = new HashMap<>();
+        users.findAllById(customerIds).forEach(user -> customerMap.put(user.getId(), user));
+        Map<UUID, Booking> bookingMap = new HashMap<>();
+        bookings.findAllById(bookingIds).forEach(booking -> bookingMap.put(booking.getId(), booking));
+        Map<UUID, Long> duplicateCounts = callbacks.findByPaymentIdInAndDuplicateDeliveryTrue(paymentIds).stream()
+                .collect(Collectors.groupingBy(PaymentCallbackReceipt::getPaymentId, Collectors.counting()));
+        List<View> result = rows.stream().map(payment -> view(payment, customerMap.get(payment.getCustomerId()),
+                bookingMap.get(payment.getBookingId()), duplicateCounts.getOrDefault(payment.getId(), 0L))).toList();
+        return new org.springframework.data.domain.PageImpl<>(result, pageable, page.getTotalElements());
     }
 
     @Transactional(readOnly = true) public View detail(UUID id) { return view(require(id)); }
@@ -79,6 +92,9 @@ public class PaymentAdminService {
         UserAccount customer = users.findById(payment.getCustomerId()).orElse(null);
         Booking booking = payment.getBookingId() == null ? null : bookings.findById(payment.getBookingId()).orElse(null);
         long duplicates = callbacks.findByPaymentIdOrderByReceivedAtDesc(payment.getId()).stream().filter(PaymentCallbackReceipt::isDuplicateDelivery).count();
+        return view(payment, customer, booking, duplicates);
+    }
+    private View view(PaymentTransaction payment, UserAccount customer, Booking booking, long duplicates) {
         return new View(payment.getId(), payment.getTransactionId(), payment.getBookingId(), booking == null ? null : booking.getBookingReference(),
                 payment.getCustomerId(), customer == null ? null : customer.getFullName(), customer == null ? null : customer.getEmail(),
                 payment.getAmount(), payment.getCurrency(), payment.getPaymentMethod(), payment.getGateway(), payment.getGatewayReference(),

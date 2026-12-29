@@ -4,6 +4,7 @@ import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.domain.UserAccount;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
@@ -45,4 +46,6 @@ public interface UserAccountRepository extends MongoRepository<UserAccount, UUID
     long countByRoleAndStatus(Role role, AccountStatus status);
     long countByStatus(AccountStatus status);
     List<UserAccount> findByRoleAndStatusOrderByFullNameAsc(Role role, AccountStatus status);
+    @Query("{ 'created_at': { '$gte': ?0, '$lt': ?1 } }")
+    List<UserAccount> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
 }

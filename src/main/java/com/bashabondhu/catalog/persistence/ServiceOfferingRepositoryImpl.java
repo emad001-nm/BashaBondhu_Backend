@@ -61,8 +61,9 @@ public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryC
     }
 
     @Override
-    public List<ServiceOfferingRepository.PopularCatalogRow> findPopularActivePage(int limit, long offset) {
-        Query activeQuery = new Query(Criteria.where("active").is(true));
+    public List<ServiceOfferingRepository.PopularCatalogRow> findPopularActivePage(int limit, long offset, Set<String> activeCategorySlugs) {
+        if (activeCategorySlugs == null || activeCategorySlugs.isEmpty()) return List.of();
+        Query activeQuery = new Query(Criteria.where("active").is(true).and("category_slug").in(activeCategorySlugs));
         activeQuery.fields().include("_id", "name");
         List<ServiceOffering> activeServices = mongo.find(activeQuery, ServiceOffering.class);
         if (activeServices.isEmpty()) return List.of();
@@ -99,6 +100,12 @@ public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryC
                     @Override public Long getReviewCount() { return row.reviewCount(); }
                 })
                 .toList();
+    }
+
+    @Override
+    public long countActiveByCategorySlugs(Set<String> activeCategorySlugs) {
+        if (activeCategorySlugs == null || activeCategorySlugs.isEmpty()) return 0L;
+        return mongo.count(new Query(Criteria.where("active").is(true).and("category_slug").in(activeCategorySlugs)), ServiceOffering.class);
     }
 
     @Override

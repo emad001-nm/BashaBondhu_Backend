@@ -55,12 +55,14 @@ public class BookingManagementService {
 
     @Transactional(readOnly = true)
     public BookingDashboardView dashboard() {
-        return new BookingDashboardView(bookings.count(), bookings.countByStatus(BookingStatus.PENDING),
-                bookings.countByStatus(BookingStatus.CONFIRMED), bookings.countByStatusIn(List.of(BookingStatus.PROVIDER_ASSIGNED,
+        Map<BookingStatus, Long> counts = new java.util.EnumMap<>(BookingStatus.class);
+        bookings.statusCounts().forEach(row -> counts.put(row.getStatus(), row.getTotal()));
+        long total = counts.values().stream().mapToLong(Long::longValue).sum();
+        return new BookingDashboardView(total, count(counts, BookingStatus.PENDING),
+                count(counts, BookingStatus.CONFIRMED), sum(counts, List.of(BookingStatus.PROVIDER_ASSIGNED,
                         BookingStatus.PROVIDER_ON_THE_WAY, BookingStatus.ARRIVED, BookingStatus.IN_PROGRESS, BookingStatus.ACTIVE)),
-                bookings.countByStatusIn(List.of(BookingStatus.COMPLETED, BookingStatus.CUSTOMER_CONFIRMED, BookingStatus.CLOSED)),
-                bookings.countByStatus(BookingStatus.CANCELLED),
-                bookings.countByStatus(BookingStatus.DISPUTED), bookings.countDelayed());
+                sum(counts, List.of(BookingStatus.COMPLETED, BookingStatus.CUSTOMER_CONFIRMED, BookingStatus.CLOSED)),
+                count(counts, BookingStatus.CANCELLED), count(counts, BookingStatus.DISPUTED), bookings.countDelayed());
     }
 
     @Transactional(readOnly = true)
@@ -134,20 +136,18 @@ public class BookingManagementService {
     private Page<BookingView> enrich(Page<Booking> page) {
         List<Booking> rows = page.getContent();
         Set<UUID> accountIds = userIds(rows);
-        Map<UUID, String> names = userNames(accountIds);
-        Map<UUID, String> emails = userEmails(accountIds);
+        Map<UUID, UserAccount> accounts = userAccounts(accountIds);
         Map<UUID, String> serviceNames = serviceNames(rows);
         Map<UUID, String> locationNames = locationNames(rows);
-        return page.map(booking -> view(booking, names, emails, serviceNames, locationNames));
+        return page.map(booking -> view(booking, accounts, serviceNames, locationNames));
     }
 
     private List<BookingView> enrich(List<Booking> rows) {
         Set<UUID> accountIds = userIds(rows);
-        Map<UUID, String> names = userNames(accountIds);
-        Map<UUID, String> emails = userEmails(accountIds);
+        Map<UUID, UserAccount> accounts = userAccounts(accountIds);
         Map<UUID, String> serviceNames = serviceNames(rows);
         Map<UUID, String> locationNames = locationNames(rows);
-        return rows.stream().map(booking -> view(booking, names, emails, serviceNames, locationNames)).toList();
+        return rows.stream().map(booking -> view(booking, accounts, serviceNames, locationNames)).toList();
     }
 
     private Set<UUID> userIds(List<Booking> rows) {
@@ -155,14 +155,14 @@ public class BookingManagementService {
         rows.forEach(item -> { ids.add(item.getCustomerId()); if (item.getProviderId() != null) ids.add(item.getProviderId()); });
         return ids;
     }
-    private Map<UUID, String> userNames(Set<UUID> ids) {
-        Map<UUID, String> result = new HashMap<>();
-        if (!ids.isEmpty()) users.findAllById(ids).forEach(user -> result.put(user.getId(), user.getFullName()));
+    private Map<UUID, UserAccount> userAccounts(Set<UUID> ids) {
+        Map<UUID, UserAccount> result = new HashMap<>();
+        if (!ids.isEmpty()) users.findAllById(ids).forEach(user -> result.put(user.getId(), user));
         return result;
     }
-    private Map<UUID, String> userEmails(Set<UUID> ids) {
+    private Map<UUID, String> userNames(Set<UUID> ids) {
         Map<UUID, String> result = new HashMap<>();
-        if (!ids.isEmpty()) users.findAllById(ids).forEach(user -> result.put(user.getId(), user.getEmail()));
+        userAccounts(ids).forEach((id, user) -> result.put(id, user.getFullName()));
         return result;
     }
     private Map<UUID, String> serviceNames(List<Booking> rows) {
@@ -177,20 +177,25 @@ public class BookingManagementService {
         if (!ids.isEmpty()) locations.findAllById(ids).forEach(location -> result.put(location.getId(), location.getName()));
         return result;
     }
-    private BookingView basicView(Booking booking) { return view(booking, Map.of(), Map.of(), Map.of(), Map.of()); }
-    private BookingView view(Booking booking, Map<UUID, String> usersById, Map<UUID, String> emails,
+    private BookingView basicView(Booking booking) { return view(booking, Map.of(), Map.of(), Map.of()); }
+    private BookingView view(Booking booking, Map<UUID, UserAccount> usersById,
             Map<UUID, String> serviceNames,
             Map<UUID, String> locationNames) {
         boolean delayed = booking.getScheduledAt().isBefore(Instant.now())
                 && (booking.getStatus() == BookingStatus.PENDING || booking.getStatus() == BookingStatus.CONFIRMED);
+        UserAccount customer = usersById.get(booking.getCustomerId());
+        UserAccount provider = booking.getProviderId() == null ? null : usersById.get(booking.getProviderId());
         return new BookingView(booking.getId(), booking.getBookingReference(), booking.getCustomerId(),
-                usersById.get(booking.getCustomerId()), emails.get(booking.getCustomerId()), booking.getProviderId(),
-                booking.getProviderId() == null ? null : usersById.get(booking.getProviderId()),
-                booking.getProviderId() == null ? null : emails.get(booking.getProviderId()),
+                customer == null ? null : customer.getFullName(), customer == null ? null : customer.getEmail(), booking.getProviderId(),
+                provider == null ? null : provider.getFullName(), provider == null ? null : provider.getEmail(),
                 booking.getServiceId(), serviceNames.get(booking.getServiceId()), booking.getLocationId(),
                 locationNames.get(booking.getLocationId()), booking.getServiceAddress(), booking.getScheduledAt(),
                 booking.getBookingValue(), booking.getStatus(), delayed, booking.getCancellationReason(),
                 booking.getDisputeSummary(), booking.getCreatedAt(), booking.getUpdatedAt(), booking.getSpecialInstructions(),
                 booking.getProblemTitle(), booking.getProblemDescription(), booking.getRequestExpiresAt(), booking.getBookingMethod());
+    }
+    private static long count(Map<BookingStatus, Long> counts, BookingStatus status) { return counts.getOrDefault(status, 0L); }
+    private static long sum(Map<BookingStatus, Long> counts, List<BookingStatus> statuses) {
+        return statuses.stream().mapToLong(status -> count(counts, status)).sum();
     }
 }

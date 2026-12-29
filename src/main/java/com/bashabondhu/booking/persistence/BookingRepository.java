@@ -3,6 +3,7 @@ package com.bashabondhu.booking.persistence;
 import com.bashabondhu.booking.domain.Booking;
 import com.bashabondhu.booking.domain.BookingStatus;
 import org.springframework.data.mongodb.repository.MongoRepository;
+import org.springframework.data.mongodb.repository.Query;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -39,4 +40,6 @@ public interface BookingRepository extends MongoRepository<Booking, UUID>, Booki
     List<Booking> findByStatusOrderByScheduledAtAsc(BookingStatus status);
     List<Booking> findByProviderIdAndStatusInAndScheduledAtBetween(UUID providerId, Collection<BookingStatus> statuses,
             Instant from, Instant to);
+    @Query("{ 'created_at': { '$gte': ?0, '$lt': ?1 } }")
+    List<Booking> findByCreatedAtGreaterThanEqualAndCreatedAtLessThan(Instant from, Instant to);
 }

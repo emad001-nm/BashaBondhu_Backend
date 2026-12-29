@@ -26,7 +26,7 @@ public class AdminProviderVerificationController {
     }
 
     @PatchMapping("/{providerId}/decision")
-    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"admin-overview", "public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderAccountView decide(@AuthenticationPrincipal UUID actorId, @PathVariable UUID providerId,
             @Valid @RequestBody ProviderVerificationDecisionRequest request,
             jakarta.servlet.http.HttpServletRequest httpRequest) {

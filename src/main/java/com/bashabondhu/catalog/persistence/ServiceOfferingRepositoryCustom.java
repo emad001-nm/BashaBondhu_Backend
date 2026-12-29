@@ -7,7 +7,8 @@ import java.util.List;
 
 public interface ServiceOfferingRepositoryCustom {
     Page<ServiceOffering> search(String query, String categorySlug, Boolean active, Pageable pageable);
-    List<ServiceOfferingRepository.PopularCatalogRow> findPopularActivePage(int limit, long offset);
+    List<ServiceOfferingRepository.PopularCatalogRow> findPopularActivePage(int limit, long offset, java.util.Set<String> activeCategorySlugs);
+    long countActiveByCategorySlugs(java.util.Set<String> activeCategorySlugs);
     List<String> findActiveCategorySlugs();
     long countActiveCategories();
     List<ServiceOfferingRepository.CategoryPopularity> categoryPopularity();
