@@ -92,9 +92,9 @@ public class CatalogListingService {
                                            CatalogSort sort,
                                            Pageable pageable) {
         if ((query == null || query.isBlank()) && categorySlug == null && subcategorySlug == null
-                && locationId == null && !availableOnly && minPrice == null && maxPrice == null
+                && !availableOnly && minPrice == null && maxPrice == null
                 && minRating == null && (sort == null || sort == CatalogSort.POPULARITY)) {
-            return defaultPopularPage(pageable);
+            return defaultPopularPage(pageable, locationId);
         }
 
         LocalDate today = LocalDate.now();
@@ -291,7 +291,7 @@ public class CatalogListingService {
     }
 
     /** Fast path for the initial All Services page: rank in MySQL and hydrate only one page. */
-    private Page<CatalogListingView> defaultPopularPage(Pageable pageable) {
+    private Page<CatalogListingView> defaultPopularPage(Pageable pageable, UUID locationId) {
         int limit = pageable.getPageSize();
         long offset = pageable.getOffset();
         List<ServiceCategory> loadedCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
@@ -328,7 +328,33 @@ public class CatalogListingService {
         for (var policy : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today)) {
             warranties.put(policy.getServiceId(), policy);
         }
-        long availableProviders = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+        String coverageStatus = "UNSPECIFIED";
+        long availableProviders;
+        boolean bookable = false;
+        if (locationId == null) {
+            availableProviders = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+        } else {
+            List<LocationNode> activeLocations = locations.findAllByOrderByLevelAscNameAsc().stream()
+                    .filter(LocationNode::isActive).toList();
+            Map<UUID, LocationNode> locationsById = activeLocations.stream()
+                    .collect(Collectors.toMap(LocationNode::getId, node -> node, (first, ignored) -> first));
+            Map<UUID, ServiceAreaCoverage> coverageByLocation = coverages.findAll().stream()
+                    .collect(Collectors.toMap(ServiceAreaCoverage::getLocationId, coverage -> coverage, (first, ignored) -> first));
+            LocationNode selected = locationsById.get(locationId);
+            if (selected == null) {
+                coverageStatus = ServiceCoverageStatus.NOT_AVAILABLE.name();
+                availableProviders = 0;
+            } else {
+                ServiceCoverageStatus resolved = resolveCoverage(selected, locationsById, coverageByLocation);
+                coverageStatus = resolved.name();
+                bookable = resolved == ServiceCoverageStatus.ACTIVE;
+                Set<UUID> subtree = collectSubtree(selected.getId(), activeLocations);
+                Set<UUID> activeProviderIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+                availableProviders = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
+                        .filter(availability -> activeProviderIds.contains(availability.getProviderId()))
+                        .map(ProviderAreaAvailability::getProviderId).distinct().count();
+            }
+        }
 
         List<CatalogListingView> content = new ArrayList<>(ranked.size());
         for (var row : ranked) {
@@ -355,7 +381,7 @@ public class CatalogListingService {
                     service.getEstimatedMinutes(), List.of(), List.of(), List.of(), warranty != null,
                     warranty == null ? null : warranty.getDurationDays(), warranty == null ? null : warranty.getTerms(),
                     rating, row.getReviewCount() == null ? 0 : row.getReviewCount(),
-                    row.getBookingCount() == null ? 0 : row.getBookingCount(), "UNSPECIFIED", availableProviders, false));
+                    row.getBookingCount() == null ? 0 : row.getBookingCount(), coverageStatus, availableProviders, bookable));
         }
         return new PageImpl<>(content, pageable, total);
     }

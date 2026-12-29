@@ -19,6 +19,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.*;
 import java.util.regex.Pattern;
+import java.util.concurrent.CompletableFuture;
 
 @Repository
 public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryCustom {
@@ -68,13 +69,15 @@ public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryC
         List<ServiceOffering> activeServices = mongo.find(activeQuery, ServiceOffering.class);
         if (activeServices.isEmpty()) return List.of();
 
+        var bookingCountsFuture = CompletableFuture.supplyAsync(
+                () -> bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES));
+        var reviewSummariesFuture = CompletableFuture.supplyAsync(
+                () -> reviews.summarizeByService(ReviewVisibility.PUBLISHED));
         Map<UUID, Long> bookingCounts = new HashMap<>();
-        bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES)
-                .forEach(row -> bookingCounts.put(row.getServiceId(), row.getBookingCount()));
+        bookingCountsFuture.join().forEach(row -> bookingCounts.put(row.getServiceId(), row.getBookingCount()));
 
         Map<UUID, CustomerReviewRepository.ServiceReviewSummary> reviewSummaries = new HashMap<>();
-        reviews.summarizeByService(ReviewVisibility.PUBLISHED)
-                .forEach(row -> reviewSummaries.put(row.getServiceId(), row));
+        reviewSummariesFuture.join().forEach(row -> reviewSummaries.put(row.getServiceId(), row));
 
         List<RankedRow> ranked = new ArrayList<>(activeServices.size());
         for (ServiceOffering svc : activeServices) {
