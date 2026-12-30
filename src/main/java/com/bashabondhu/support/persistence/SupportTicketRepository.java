@@ -10,6 +10,8 @@ public interface SupportTicketRepository extends MongoRepository<SupportTicket, 
     long countByStatus(SupportTicketStatus status);
     long countByEscalatedTrue();
     List<SupportTicket> findAllByOrderByCreatedAtDesc();
+    List<SupportTicket> findTop100ByOrderByCreatedAtDesc();
+    List<SupportTicket> findTop100ByAssignedAgentIdOrderByCreatedAtDesc(UUID agentId);
     List<SupportTicket> findByRequesterIdOrderByCreatedAtDesc(UUID requesterId);
     List<SupportTicket> findAllByAssignedAgentId(UUID agentId);
 }

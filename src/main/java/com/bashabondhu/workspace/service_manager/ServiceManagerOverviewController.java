@@ -30,7 +30,6 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -71,7 +70,6 @@ public class ServiceManagerOverviewController {
     }
 
     @GetMapping
-    @Transactional(readOnly = true)
     public Overview overview(@AuthenticationPrincipal UUID managerId) {
         var profile = profiles.findById(managerId).orElse(null);
         Set<String> regionCodes = profile == null ? Set.of() : profile.getRegions().stream()
@@ -85,12 +83,15 @@ public class ServiceManagerOverviewController {
                 .map(LocationNode::getId).collect(Collectors.toSet());
         List<String> divisionNames = allLocations.stream().filter(item -> divisionIds.contains(item.getId()))
                 .map(LocationNode::getName).sorted().toList();
-        List<String> assignedCategoryNames = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc()
-                .stream().filter(item -> categorySlugs.contains(item.getSlug().toLowerCase(Locale.ROOT)))
-                .map(com.bashabondhu.catalog.domain.ServiceCategory::getName).sorted().toList();
+        List<ServiceCategory> allCategories = categories.findAll();
+        List<String> assignedCategoryNames = allCategories.stream()
+                .filter(ServiceCategory::isActive)
+                .filter(item -> categorySlugs.contains(item.getSlug().toLowerCase(Locale.ROOT)))
+                .map(ServiceCategory::getName).sorted().toList();
         Set<UUID> locationIds = allLocations.stream().filter(item -> belongsToDivision(item, divisionIds, locationsById))
                 .map(LocationNode::getId).collect(Collectors.toSet());
-        Set<UUID> serviceIds = services.findAll().stream().filter(ServiceOffering::isActive)
+        List<ServiceOffering> allServices = services.findAll();
+        Set<UUID> serviceIds = allServices.stream().filter(ServiceOffering::isActive)
                 .filter(item -> categorySlugs.contains(item.getCategorySlug().toLowerCase(Locale.ROOT)))
                 .map(ServiceOffering::getId).collect(Collectors.toSet());
         List<Booking> scoped = locationIds.isEmpty() || serviceIds.isEmpty() ? List.of()
@@ -129,9 +130,9 @@ public class ServiceManagerOverviewController {
                             Set.of(division.getId()), locationsById)).count());
         }
         List<MonthValue> trend = monthlyTrend(scoped);
-        Map<UUID, ServiceOffering> serviceById = services.findAll().stream()
+        Map<UUID, ServiceOffering> serviceById = allServices.stream()
                 .collect(Collectors.toMap(ServiceOffering::getId, item -> item, (first, ignored) -> first));
-        Map<String, ServiceCategory> categoryBySlug = categories.findAll().stream()
+        Map<String, ServiceCategory> categoryBySlug = allCategories.stream()
                 .collect(Collectors.toMap(item -> item.getSlug().toLowerCase(Locale.ROOT), item -> item, (first, ignored) -> first));
         Map<String, Long> categoryDemand = scoped.stream().map(item -> serviceById.get(item.getServiceId()))
                 .filter(Objects::nonNull).collect(Collectors.groupingBy(item -> Optional.ofNullable(

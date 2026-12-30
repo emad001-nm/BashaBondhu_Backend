@@ -18,7 +18,9 @@ import java.util.UUID;
         @CompoundIndex(name = "ix_bookings_location_schedule", def = "{'location_id': 1, 'scheduled_at': 1}"),
         @CompoundIndex(name = "ix_bookings_service_schedule", def = "{'service_id': 1, 'scheduled_at': 1}"),
         @CompoundIndex(name = "ix_bookings_status_service", def = "{'status': 1, 'service_id': 1}"),
-        @CompoundIndex(name = "ix_bookings_provider_status_service", def = "{'provider_id': 1, 'status': 1, 'service_id': 1}")
+        @CompoundIndex(name = "ix_bookings_provider_status_service", def = "{'provider_id': 1, 'status': 1, 'service_id': 1}"),
+        @CompoundIndex(name = "ix_bookings_customer_schedule", def = "{'customer_id': 1, 'scheduled_at': -1}"),
+        @CompoundIndex(name = "ix_bookings_provider_schedule", def = "{'provider_id': 1, 'scheduled_at': -1}")
 })
 public class Booking {
     @Id

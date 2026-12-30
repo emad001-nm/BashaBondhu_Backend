@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
 public class InitialResponseCacheWarmer {
     private static final Logger log = LoggerFactory.getLogger(InitialResponseCacheWarmer.class);
     private final CatalogListingService catalog;
+    private final ServiceDetailsService serviceDetails;
     private final ServiceManagementService serviceManagement;
     private final ServiceCategoryManagementService serviceCategories;
     private final AdminService admin;
@@ -34,6 +35,7 @@ public class InitialResponseCacheWarmer {
     private final Executor executor;
 
     public InitialResponseCacheWarmer(CatalogListingService catalog,
+                                      ServiceDetailsService serviceDetails,
                                       ServiceManagementService serviceManagement,
                                       ServiceCategoryManagementService serviceCategories,
                                       AdminService admin,
@@ -43,6 +45,7 @@ public class InitialResponseCacheWarmer {
                                       PublicProviderController publicProviders,
                                       @Qualifier("applicationTaskExecutor") Executor executor) {
         this.catalog = catalog;
+        this.serviceDetails = serviceDetails;
         this.serviceManagement = serviceManagement;
         this.serviceCategories = serviceCategories;
         this.admin = admin;
@@ -59,8 +62,12 @@ public class InitialResponseCacheWarmer {
             warm("public categories", () -> publicCategories.list(true));
             warm("public divisions", () -> publicLocations.browse(null, LocationLevel.DIVISION, null));
             warm("public homepage meta", publicHomepage::homepageMeta);
-            warm("public service listing (homepage)", () -> catalog.search(null, null, null, null, false,
-                    null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 8)));
+            warm("public service listing (homepage)", () -> {
+                var popular = catalog.search(null, null, null, null, false,
+                        null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 8));
+                popular.getContent().forEach(item ->
+                        warm("service details (" + item.name() + ")", () -> serviceDetails.getDetails(item.id(), null)));
+            });
             warm("public service listing (all)", () -> catalog.search(null, null, null, null, false,
                     null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12)));
             warm("featured providers", () -> publicProviders.featured(null, 6));
@@ -82,8 +89,12 @@ public class InitialResponseCacheWarmer {
                     .orElse(null);
             if (dhaka == null) return;
             var dhakaId = dhaka.id();
-            warm("public service listing (Dhaka, catalog)", () -> catalog.search(null, null, null, dhakaId, false,
-                    null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12)));
+            warm("public service listing (Dhaka, catalog)", () -> {
+                var popularDhaka = catalog.search(null, null, null, dhakaId, false,
+                        null, null, null, CatalogSort.POPULARITY, PageRequest.of(0, 12));
+                popularDhaka.getContent().stream().limit(8).forEach(item ->
+                        warm("service details Dhaka (" + item.name() + ")", () -> serviceDetails.getDetails(item.id(), dhakaId)));
+            });
             warm("featured providers (Dhaka)", () -> publicProviders.featured(dhakaId, 6));
             warm("public provider search (Dhaka)", () -> publicProviders.search(null, null, dhakaId, null, null, null, false, true, 0, 12));
         } catch (RuntimeException exception) {

@@ -23,11 +23,11 @@ public class AsyncConfig {
     @Bean(name = "adminOverviewQueryExecutor")
     TaskExecutor adminOverviewQueryExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        // Run all 6 independent dashboard aggregates in a single parallel wave
+        // Run all independent dashboard aggregates in parallel waves
         // against the MongoDB Atlas connection pool (maxSize=30).
-        executor.setCorePoolSize(6);
-        executor.setMaxPoolSize(8);
-        executor.setQueueCapacity(48);
+        executor.setCorePoolSize(8);
+        executor.setMaxPoolSize(14);
+        executor.setQueueCapacity(64);
         executor.setThreadNamePrefix("bb-overview-");
         executor.setWaitForTasksToCompleteOnShutdown(true);
         executor.setAwaitTerminationSeconds(10);

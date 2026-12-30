@@ -158,13 +158,11 @@ public class BookingWorkflowService {
         return view(booking);
     }
 
-    @Transactional(readOnly = true)
     public List<BookingView> customerBookings(UUID customerId) {
         requireRole(customerId, Role.CUSTOMER);
-        return bookings.findByCustomerIdOrderByScheduledAtDesc(customerId).stream().map(this::view).toList();
+        return views(bookings.findByCustomerIdOrderByScheduledAtDesc(customerId));
     }
 
-    @Transactional(readOnly = true)
     public List<BookingStatusHistory> customerHistory(UUID customerId, UUID bookingId) {
         requireRole(customerId, Role.CUSTOMER);
         Booking booking = bookings.findById(bookingId)
@@ -173,25 +171,57 @@ public class BookingWorkflowService {
         return history.findByBookingIdOrderByOccurredAtDesc(booking.getId());
     }
 
-    @Transactional(readOnly = true)
     public List<BookingView> providerRequests(UUID providerId) {
         requireRole(providerId, Role.PROVIDER);
-        return bookings.findByProviderIdOrderByScheduledAtDesc(providerId).stream().map(this::view).toList();
+        return views(bookings.findByProviderIdOrderByScheduledAtDesc(providerId));
     }
 
-    @Transactional(readOnly = true)
     public List<BookingView> availableRequests(UUID providerId) {
         requireRole(providerId, Role.PROVIDER);
-        return bookings.findByStatusOrderByScheduledAtAsc(BookingStatus.PENDING).stream()
-                .filter(item -> item.getRequestExpiresAt() == null || item.getRequestExpiresAt().isAfter(Instant.now()))
-                .filter(item -> isCovered(locations.findById(item.getLocationId()).orElse(null)))
-                .filter(item -> providerAreas.findByProviderIdAndLocationId(providerId, item.getLocationId())
-                        .filter(ProviderAreaAvailability::isAvailable).isPresent())
-                .filter(item -> capabilities.findByProviderIdAndServiceId(providerId, item.getServiceId())
-                        .filter(capability -> capability.getStatus() == ProviderCapabilityStatus.APPROVED && capability.isEnabled()).isPresent())
+        Instant now = Instant.now();
+        List<Booking> pending = bookings.findByStatusOrderByScheduledAtAsc(BookingStatus.PENDING).stream()
+                .filter(item -> item.getRequestExpiresAt() == null || item.getRequestExpiresAt().isAfter(now))
+                .toList();
+        if (pending.isEmpty()) return List.of();
+
+        // Preload provider scope in 3 single queries instead of 4+ queries per pending booking.
+        Set<UUID> availableLocationIds = providerAreas.findByProviderIdAndAvailableTrue(providerId).stream()
+                .map(ProviderAreaAvailability::getLocationId)
+                .collect(java.util.stream.Collectors.toSet());
+        if (availableLocationIds.isEmpty()) return List.of();
+
+        Set<UUID> approvedServiceIds = capabilities.findByProviderIdOrderByUpdatedAtDesc(providerId).stream()
+                .filter(c -> c.getStatus() == ProviderCapabilityStatus.APPROVED && c.isEnabled())
+                .map(c -> c.getServiceId())
+                .collect(java.util.stream.Collectors.toSet());
+        if (approvedServiceIds.isEmpty()) return List.of();
+
+        Set<UUID> declinedBookingIds = declines.findByProviderId(providerId).stream()
+                .map(ProviderBookingDecline::getBookingId)
+                .collect(java.util.stream.Collectors.toSet());
+
+        List<Booking> prefiltered = pending.stream()
+                .filter(item -> availableLocationIds.contains(item.getLocationId()))
+                .filter(item -> approvedServiceIds.contains(item.getServiceId()))
+                .filter(item -> !declinedBookingIds.contains(item.getId()))
+                .toList();
+        if (prefiltered.isEmpty()) return List.of();
+
+        Map<UUID, LocationNode> locationCache = new HashMap<>();
+        locations.findAllById(prefiltered.stream().map(Booking::getLocationId).filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.toSet()))
+                .forEach(loc -> locationCache.put(loc.getId(), loc));
+
+        List<Booking> matched = prefiltered.stream()
+                .filter(item -> isCovered(locationCache.get(item.getLocationId())))
                 .filter(item -> availability.isAvailable(providerId, item))
-                .filter(item -> !declines.existsByProviderIdAndBookingId(providerId, item.getId()))
-                .map(this::providerRequestView).toList();
+                .limit(50)
+                .toList();
+        return views(matched).stream().map(full -> new BookingView(
+                full.id(), full.bookingReference(), null, null, null, null, null, null,
+                full.serviceId(), full.serviceName(), full.locationId(), full.locationName(), null,
+                full.scheduledAt(), full.bookingValue(), full.status(), full.delayed(), null, null,
+                full.createdAt(), full.updatedAt(), full.specialInstructions(), full.problemTitle(),
+                full.problemDescription(), full.requestExpiresAt(), full.bookingMethod())).toList();
     }
 
     @Transactional
@@ -281,26 +311,42 @@ public class BookingWorkflowService {
     private void requireRole(UUID id, Role role) {
         if (requireRoleAccount(id).getRole() != role) throw new ConflictException("This account cannot perform this booking action.");
     }
-    private BookingView view(Booking booking) {
+    private List<BookingView> views(List<Booking> list) {
+        if (list.isEmpty()) return List.of();
+        Set<UUID> userIds = new java.util.HashSet<>();
+        Set<UUID> serviceIds = new java.util.HashSet<>();
+        Set<UUID> locationIds = new java.util.HashSet<>();
+        for (Booking b : list) {
+            if (b.getCustomerId() != null) userIds.add(b.getCustomerId());
+            if (b.getProviderId() != null) userIds.add(b.getProviderId());
+            if (b.getServiceId() != null) serviceIds.add(b.getServiceId());
+            if (b.getLocationId() != null) locationIds.add(b.getLocationId());
+        }
         Map<UUID, String> names = new HashMap<>();
-        users.findAllById(booking.getProviderId() == null ? List.of(booking.getCustomerId()) : List.of(booking.getCustomerId(), booking.getProviderId()))
-                .forEach(user -> names.put(user.getId(), user.getFullName()));
-        String serviceName = services.findById(booking.getServiceId()).map(ServiceOffering::getName).orElse(null);
-        String locationName = locations.findById(booking.getLocationId()).map(LocationNode::getName).orElse(null);
-        boolean delayed = booking.getScheduledAt().isBefore(Instant.now()) && LIVE_PROVIDER_BOOKINGS.contains(booking.getStatus());
-        return new BookingView(booking.getId(), booking.getBookingReference(), booking.getCustomerId(), names.get(booking.getCustomerId()), null,
-                booking.getProviderId(), names.get(booking.getProviderId()), null, booking.getServiceId(), serviceName,
-                booking.getLocationId(), locationName, booking.getServiceAddress(), booking.getScheduledAt(), booking.getBookingValue(),
-                booking.getStatus(), delayed, booking.getCancellationReason(), booking.getDisputeSummary(), booking.getCreatedAt(), booking.getUpdatedAt(), booking.getSpecialInstructions(),
-                booking.getProblemTitle(), booking.getProblemDescription(), booking.getRequestExpiresAt(), booking.getBookingMethod());
+        if (!userIds.isEmpty()) {
+            users.findAllById(userIds).forEach(user -> names.put(user.getId(), user.getFullName()));
+        }
+        Map<UUID, String> serviceNames = new HashMap<>();
+        if (!serviceIds.isEmpty()) {
+            services.findAllById(serviceIds).forEach(svc -> serviceNames.put(svc.getId(), svc.getName()));
+        }
+        Map<UUID, String> locationNames = new HashMap<>();
+        if (!locationIds.isEmpty()) {
+            locations.findAllById(locationIds).forEach(loc -> locationNames.put(loc.getId(), loc.getName()));
+        }
+        Instant now = Instant.now();
+        return list.stream().map(booking -> {
+            boolean delayed = booking.getScheduledAt().isBefore(now) && LIVE_PROVIDER_BOOKINGS.contains(booking.getStatus());
+            return new BookingView(booking.getId(), booking.getBookingReference(), booking.getCustomerId(), names.get(booking.getCustomerId()), null,
+                    booking.getProviderId(), names.get(booking.getProviderId()), null, booking.getServiceId(), serviceNames.get(booking.getServiceId()),
+                    booking.getLocationId(), locationNames.get(booking.getLocationId()), booking.getServiceAddress(), booking.getScheduledAt(), booking.getBookingValue(),
+                    booking.getStatus(), delayed, booking.getCancellationReason(), booking.getDisputeSummary(), booking.getCreatedAt(), booking.getUpdatedAt(), booking.getSpecialInstructions(),
+                    booking.getProblemTitle(), booking.getProblemDescription(), booking.getRequestExpiresAt(), booking.getBookingMethod());
+        }).toList();
     }
-    private BookingView providerRequestView(Booking booking) {
-        BookingView full = view(booking);
-        return new BookingView(full.id(), full.bookingReference(), null, null, null, null, null, null,
-                full.serviceId(), full.serviceName(), full.locationId(), full.locationName(), null,
-                full.scheduledAt(), full.bookingValue(), full.status(), full.delayed(), null, null,
-                full.createdAt(), full.updatedAt(), full.specialInstructions(), full.problemTitle(),
-                full.problemDescription(), full.requestExpiresAt(), full.bookingMethod());
+
+    private BookingView view(Booking booking) {
+        return views(List.of(booking)).get(0);
     }
     private String reference() { return "BB-" + UUID.randomUUID().toString().replace("-", "").substring(0, 14).toUpperCase(); }
 }

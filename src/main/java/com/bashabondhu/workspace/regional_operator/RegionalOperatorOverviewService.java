@@ -24,7 +24,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class RegionalOperatorOverviewService {
@@ -46,15 +45,15 @@ public class RegionalOperatorOverviewService {
         this.services=services; this.users=users; this.bookings=bookings; this.disputes=disputes;
     }
 
-    @Transactional(readOnly=true)
     public RegionalOperatorOverviewView overview(UUID operatorId) {
         users.findById(operatorId).filter(user->user.getRole()==Role.REGIONAL_OPERATOR&&user.getStatus()==AccountStatus.ACTIVE)
                 .orElseThrow(()->new AccessDeniedException("An active Regional Operator account is required."));
         List<LocationNode> all=locations.findAllByOrderByLevelAscNameAsc();
         Map<UUID,LocationNode> byId=all.stream().collect(Collectors.toMap(LocationNode::getId,node->node));
+        List<ServiceAreaCoverage> allCoverage=coverage.findAll();
         Set<UUID> assignedRoots=new HashSet<>();
         all.stream().filter(node->operatorId.equals(node.getRegionalOperatorId())).map(LocationNode::getId).forEach(assignedRoots::add);
-        coverage.findAll().stream().filter(row->operatorId.equals(row.getRegionalOperatorId())).map(ServiceAreaCoverage::getLocationId).forEach(assignedRoots::add);
+        allCoverage.stream().filter(row->operatorId.equals(row.getRegionalOperatorId())).map(ServiceAreaCoverage::getLocationId).forEach(assignedRoots::add);
         Set<UUID> scope=all.stream().filter(node->isInScope(node,assignedRoots,byId)).map(LocationNode::getId).collect(Collectors.toSet());
 
         List<String> divisions=all.stream().filter(node->scope.contains(node.getId())&&node.getLevel()==LocationLevel.DIVISION)
@@ -63,7 +62,7 @@ public class RegionalOperatorOverviewService {
                 .map(LocationNode::getName).distinct().sorted(String.CASE_INSENSITIVE_ORDER).toList();
         List<LocationNode> serviceLocations=all.stream().filter(node->scope.contains(node.getId())&&isServiceLocation(node.getLevel())).toList();
         Set<UUID> serviceLocationIds=serviceLocations.stream().map(LocationNode::getId).collect(Collectors.toSet());
-        List<ServiceAreaCoverage> scopedCoverage=coverage.findAll().stream().filter(row->serviceLocationIds.contains(row.getLocationId())).toList();
+        List<ServiceAreaCoverage> scopedCoverage=allCoverage.stream().filter(row->serviceLocationIds.contains(row.getLocationId())).toList();
         long activeAreas=scopedCoverage.stream().filter(row->row.getStatus()==ServiceCoverageStatus.ACTIVE).map(ServiceAreaCoverage::getLocationId).distinct().count();
         double coveragePercent=serviceLocationIds.isEmpty()?0:Math.round(activeAreas*10000.0/serviceLocationIds.size())/100.0;
 

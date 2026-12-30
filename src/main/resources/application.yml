@@ -34,6 +34,9 @@ spring:
   data:
     mongodb:
       auto-index-creation: true
+    redis:
+      timeout: ${REDIS_TIMEOUT:1s}
+      connect-timeout: ${REDIS_CONNECT_TIMEOUT:1s}
 
 app:
   security:

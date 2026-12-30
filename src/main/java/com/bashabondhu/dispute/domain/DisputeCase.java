@@ -3,6 +3,7 @@ package com.bashabondhu.dispute.domain;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.annotation.Version;
 import org.springframework.data.mongodb.core.index.CompoundIndex;
+import org.springframework.data.mongodb.core.index.CompoundIndexes;
 import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
@@ -10,7 +11,13 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Document(collection = "dispute_cases")
-@CompoundIndex(name = "ix_dispute_status_created", def = "{'status': 1, 'created_at': -1}")
+@CompoundIndexes({
+        @CompoundIndex(name = "ix_dispute_status_created", def = "{'status': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "ix_dispute_kind_created", def = "{'case_kind': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "ix_dispute_kind_updated", def = "{'case_kind': 1, 'updated_at': -1}"),
+        @CompoundIndex(name = "ix_dispute_provider_created", def = "{'provider_id': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "ix_dispute_customer_created", def = "{'customer_id': 1, 'created_at': -1}")
+})
 public class DisputeCase {
     @Id private UUID id;
     @Field("case_reference") @Indexed(unique = true) private String caseReference;

@@ -132,12 +132,11 @@ public class CatalogListingService {
             catById.put(c.getId(), c);
         }
 
-        // Resolve location coverage and available providers
+        // Resolve location coverage and available providers (reuse fetched provider IDs — no duplicate DB call!)
         String coverageStatus = "UNSPECIFIED";
         long availableProvidersCount;
         boolean locationActiveAndCovered = false;
-        Set<UUID> matchingLocationIds = Set.of();
-        Set<UUID> activeProviderIds = Set.of();
+        Set<UUID> availableProviderIds = Set.of();
         if (locationId != null) {
             List<LocationNode> activeLocs = activeLocsFuture.join();
             Map<UUID, LocationNode> locById = activeLocs.stream()
@@ -152,14 +151,13 @@ public class CatalogListingService {
                 ServiceCoverageStatus resolved = resolveCoverage(selected, locById, covMap);
                 coverageStatus = resolved.name();
                 locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
-                matchingLocationIds = collectSubtree(selected.getId(), activeLocs);
+                Set<UUID> matchingLocationIds = collectSubtree(selected.getId(), activeLocs);
                 Set<UUID> activeIds = activeProviderIdsFuture.join();
-                activeProviderIds = activeIds;
-                availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
-                        .filter(a -> activeIds.contains(a.getProviderId()))
+                availableProviderIds = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
                         .map(ProviderAreaAvailability::getProviderId)
-                        .distinct()
-                        .count();
+                        .filter(activeIds::contains)
+                        .collect(Collectors.toSet());
+                availableProvidersCount = availableProviderIds.size();
             }
         } else {
             availableProvidersCount = globalProviderCountFuture.join();
@@ -167,9 +165,11 @@ public class CatalogListingService {
 
         List<ServiceOffering> activeServices = servicesFuture.join();
         List<UUID> activeServiceIds = activeServices.stream().map(ServiceOffering::getId).toList();
-        Map<UUID, Long> availableProvidersByService = locationId == null || !locationActiveAndCovered
-                ? Map.of()
-                : countAvailableProvidersByService(activeServiceIds, activeProviderIds, matchingLocationIds);
+        final Set<UUID> preloadedAvailableProviders = availableProviderIds;
+        var providersByServiceFuture = (locationId == null || !locationActiveAndCovered || preloadedAvailableProviders.isEmpty() || activeServiceIds.isEmpty())
+                ? CompletableFuture.completedFuture(Map.<UUID, Long>of())
+                : CompletableFuture.supplyAsync(
+                        () -> countAvailableProvidersByService(activeServiceIds, preloadedAvailableProviders), executor);
 
         var pricesFuture = CompletableFuture.supplyAsync(
                 () -> activeServiceIds.isEmpty() ? List.<com.bashabondhu.catalog.domain.ServicePricingVersion>of()
@@ -177,6 +177,7 @@ public class CatalogListingService {
         var warrantiesFuture = CompletableFuture.supplyAsync(
                 () -> activeServiceIds.isEmpty() ? List.<com.bashabondhu.warranty.domain.WarrantyPolicy>of()
                         : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(activeServiceIds, today), executor);
+        Map<UUID, Long> availableProvidersByService = providersByServiceFuture.join();
 
         // Read popularity, review summaries, current prices and warranties in batches.
         Map<UUID, Long> bookingCounts = new HashMap<>();
@@ -256,7 +257,9 @@ public class CatalogListingService {
 
             var warranty = warrantyByService.get(svc.getId());
             String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
-                    ? cat.getImageUrl() : null;
+                    ? cat.getImageUrl()
+                    : (parent != null && parent.getImageUrl() != null && !parent.getImageUrl().isBlank()
+                            ? parent.getImageUrl() : null);
             String iconKey = (cat != null && cat.getIconKey() != null && !cat.getIconKey().isBlank())
                     ? cat.getIconKey()
                     : (parent != null ? parent.getIconKey() : null);
@@ -301,57 +304,63 @@ public class CatalogListingService {
         return new PageImpl<>(all.subList(from, to), pageable, total);
     }
 
-    /** Fast path for the initial All Services page: rank in MySQL and hydrate only one page. */
+    /** Fast path for Homepage & All Services: run independent MongoDB reads in parallel and hydrate only one page. */
     private Page<CatalogListingView> defaultPopularPage(Pageable pageable, UUID locationId) {
         int limit = pageable.getPageSize();
         long offset = pageable.getOffset();
-        List<ServiceCategory> loadedCategories = categories.findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc();
+        LocalDate today = LocalDate.now();
+
+        // Wave 1: run categories + optional location/coverage/provider reads concurrently.
+        var categoriesFuture = CompletableFuture.supplyAsync(
+                categories::findByActiveTrueOrderByParentIdAscDisplayOrderAscNameAsc, executor);
+        var activeLocsFuture = locationId == null ? null : CompletableFuture.supplyAsync(
+                () -> locations.findAllByOrderByLevelAscNameAsc().stream().filter(LocationNode::isActive).toList(), executor);
+        var covsFuture = locationId == null ? null : CompletableFuture.supplyAsync(coverages::findAll, executor);
+        var activeProviderIdsFuture = locationId == null ? null : CompletableFuture.supplyAsync(
+                () -> users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE), executor);
+        var globalProviderCountFuture = locationId != null ? null : CompletableFuture.supplyAsync(
+                () -> users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE), executor);
+
+        List<ServiceCategory> loadedCategories = categoriesFuture.join();
         Set<UUID> activeRootIds = loadedCategories.stream().filter(c -> c.getParentId() == null)
                 .map(ServiceCategory::getId).collect(Collectors.toSet());
         List<ServiceCategory> activeCategories = loadedCategories.stream()
                 .filter(c -> c.getParentId() == null || activeRootIds.contains(c.getParentId())).toList();
         Set<String> activeCategorySlugs = activeCategories.stream().map(c -> c.getSlug().toLowerCase(Locale.ROOT))
                 .collect(Collectors.toSet());
-        List<ServiceOfferingRepository.PopularCatalogRow> ranked =
-                services.findPopularActivePage(limit, offset, activeCategorySlugs);
-        long total = services.countActiveByCategorySlugs(activeCategorySlugs);
+
+        // Wave 2: rank + total count in parallel.
+        var rankedFuture = CompletableFuture.supplyAsync(
+                () -> services.findPopularActivePage(limit, offset, activeCategorySlugs), executor);
+        var totalFuture = CompletableFuture.supplyAsync(
+                () -> services.countActiveByCategorySlugs(activeCategorySlugs), executor);
+        List<ServiceOfferingRepository.PopularCatalogRow> ranked = rankedFuture.join();
+        long total = totalFuture.join();
         if (ranked.isEmpty()) return new PageImpl<>(List.of(), pageable, total);
 
+        // Wave 3: hydrate page services, prices, warranties in parallel (one round-trip instead of 3).
         List<UUID> ids = ranked.stream().map(ServiceOfferingRepository.PopularCatalogRow::getId).toList();
-        Map<UUID, ServiceOffering> servicesById = new HashMap<>();
-        services.findAllById(ids).forEach(service -> servicesById.put(service.getId(), service));
-        Map<String, ServiceCategory> categoriesBySlug = new HashMap<>();
-        Map<UUID, ServiceCategory> categoriesById = new HashMap<>();
-        activeCategories.forEach(category -> {
-            categoriesBySlug.put(category.getSlug().toLowerCase(Locale.ROOT), category);
-            categoriesById.put(category.getId(), category);
-        });
+        var servicesFuture = CompletableFuture.supplyAsync(() -> {
+            Map<UUID, ServiceOffering> map = new HashMap<>();
+            services.findAllById(ids).forEach(service -> map.put(service.getId(), service));
+            return map;
+        }, executor);
+        var pricesFuture = CompletableFuture.supplyAsync(
+                () -> pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(ids), executor);
+        var warrantiesFuture = CompletableFuture.supplyAsync(
+                () -> warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today), executor);
 
-        LocalDate today = LocalDate.now();
-        Map<UUID, BigDecimal> currentPrices = new HashMap<>();
-        for (var version : pricingVersions.findAllByServiceIdInOrderByEffectiveFromDesc(ids)) {
-            if (!version.getEffectiveFrom().isAfter(today)) {
-                currentPrices.putIfAbsent(version.getServiceId(),
-                        version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
-            }
-        }
-        Map<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy> warranties = new HashMap<>();
-        for (var policy : warrantyPolicies.findAllByServiceIdInAndActiveTrueAndEffectiveFromLessThanEqual(ids, today)) {
-            warranties.put(policy.getServiceId(), policy);
-        }
         String coverageStatus = "UNSPECIFIED";
         long availableProviders;
-        Set<UUID> activeProviderIds = Set.of();
-        Set<UUID> matchingLocationIds = Set.of();
+        Set<UUID> availableProviderIds = Set.of();
         boolean locationActiveAndCovered = false;
         if (locationId == null) {
-            availableProviders = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+            availableProviders = globalProviderCountFuture.join();
         } else {
-            List<LocationNode> activeLocations = locations.findAllByOrderByLevelAscNameAsc().stream()
-                    .filter(LocationNode::isActive).toList();
+            List<LocationNode> activeLocations = activeLocsFuture.join();
             Map<UUID, LocationNode> locationsById = activeLocations.stream()
                     .collect(Collectors.toMap(LocationNode::getId, node -> node, (first, ignored) -> first));
-            Map<UUID, ServiceAreaCoverage> coverageByLocation = coverages.findAll().stream()
+            Map<UUID, ServiceAreaCoverage> coverageByLocation = covsFuture.join().stream()
                     .collect(Collectors.toMap(ServiceAreaCoverage::getLocationId, coverage -> coverage, (first, ignored) -> first));
             LocationNode selected = locationsById.get(locationId);
             if (selected == null) {
@@ -361,18 +370,42 @@ public class CatalogListingService {
                 ServiceCoverageStatus resolved = resolveCoverage(selected, locationsById, coverageByLocation);
                 coverageStatus = resolved.name();
                 locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
-                matchingLocationIds = collectSubtree(selected.getId(), activeLocations);
-                Set<UUID> activeIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
-                activeProviderIds = activeIds;
-                availableProviders = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
-                        .filter(availability -> activeIds.contains(availability.getProviderId()))
-                        .map(ProviderAreaAvailability::getProviderId).distinct().count();
+                Set<UUID> matchingLocationIds = collectSubtree(selected.getId(), activeLocations);
+                Set<UUID> activeIds = activeProviderIdsFuture.join();
+                availableProviderIds = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
+                        .map(ProviderAreaAvailability::getProviderId)
+                        .filter(activeIds::contains)
+                        .collect(Collectors.toSet());
+                availableProviders = availableProviderIds.size();
             }
         }
 
-        Map<UUID, Long> availableProvidersByService = locationId == null || !locationActiveAndCovered
-                ? Map.of()
-                : countAvailableProvidersByService(ids, activeProviderIds, matchingLocationIds);
+        final Set<UUID> preloadedAvailableProviders = availableProviderIds;
+        var providersByServiceFuture = (locationId == null || !locationActiveAndCovered || preloadedAvailableProviders.isEmpty())
+                ? CompletableFuture.completedFuture(Map.<UUID, Long>of())
+                : CompletableFuture.supplyAsync(
+                        () -> countAvailableProvidersByService(ids, preloadedAvailableProviders), executor);
+
+        Map<UUID, ServiceOffering> servicesById = servicesFuture.join();
+        Map<String, ServiceCategory> categoriesBySlug = new HashMap<>();
+        Map<UUID, ServiceCategory> categoriesById = new HashMap<>();
+        activeCategories.forEach(category -> {
+            categoriesBySlug.put(category.getSlug().toLowerCase(Locale.ROOT), category);
+            categoriesById.put(category.getId(), category);
+        });
+
+        Map<UUID, BigDecimal> currentPrices = new HashMap<>();
+        for (var version : pricesFuture.join()) {
+            if (!version.getEffectiveFrom().isAfter(today)) {
+                currentPrices.putIfAbsent(version.getServiceId(),
+                        version.getStartingPrice() == null ? version.getDefaultPrice() : version.getStartingPrice());
+            }
+        }
+        Map<UUID, com.bashabondhu.warranty.domain.WarrantyPolicy> warranties = new HashMap<>();
+        for (var policy : warrantiesFuture.join()) {
+            warranties.put(policy.getServiceId(), policy);
+        }
+        Map<UUID, Long> availableProvidersByService = providersByServiceFuture.join();
 
         List<CatalogListingView> content = new ArrayList<>(ranked.size());
         for (var row : ranked) {
@@ -386,8 +419,10 @@ public class CatalogListingService {
             if (service.getPricingMethod() == PricingMethod.QUOTATION_REQUIRED
                     || service.getPricingMethod() == PricingMethod.INSPECTION_REQUIRED) price = null;
             var warranty = warranties.get(service.getId());
-            String image = category != null && category.getImageUrl() != null && !category.getImageUrl().isBlank()
-                    ? category.getImageUrl() : null;
+            String image = (category != null && category.getImageUrl() != null && !category.getImageUrl().isBlank())
+                    ? category.getImageUrl()
+                    : (parent != null && parent.getImageUrl() != null && !parent.getImageUrl().isBlank()
+                            ? parent.getImageUrl() : null);
             String icon = category != null && category.getIconKey() != null && !category.getIconKey().isBlank()
                     ? category.getIconKey() : parent == null ? null : parent.getIconKey();
             Double rating = row.getAverageRating() == null ? null : Math.round(row.getAverageRating() * 10.0) / 10.0;
@@ -427,15 +462,8 @@ public class CatalogListingService {
     }
 
     private Map<UUID, Long> countAvailableProvidersByService(Collection<UUID> serviceIds,
-                                                              Set<UUID> activeProviderIds,
-                                                              Set<UUID> matchingLocationIds) {
-        if (serviceIds.isEmpty() || activeProviderIds.isEmpty() || matchingLocationIds.isEmpty()) return Map.of();
-        Set<UUID> availableProviderIds = areaAvailability
-                .findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
-                .map(ProviderAreaAvailability::getProviderId)
-                .filter(activeProviderIds::contains)
-                .collect(Collectors.toSet());
-        if (availableProviderIds.isEmpty()) return Map.of();
+                                                              Set<UUID> availableProviderIds) {
+        if (serviceIds.isEmpty() || availableProviderIds.isEmpty()) return Map.of();
 
         Map<UUID, Set<UUID>> providersByService = new HashMap<>();
         capabilities.findByServiceIdInAndStatusAndEnabledTrue(serviceIds, ProviderCapabilityStatus.APPROVED)

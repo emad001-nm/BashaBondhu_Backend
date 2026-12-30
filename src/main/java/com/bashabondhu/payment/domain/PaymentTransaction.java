@@ -15,7 +15,8 @@ import java.util.UUID;
 @CompoundIndexes({
         @CompoundIndex(name = "ix_payment_status_created", def = "{'status': 1, 'created_at': -1}"),
         @CompoundIndex(name = "ix_payment_gateway_reference", def = "{'gateway': 1, 'gateway_reference': 1}"),
-        @CompoundIndex(name = "ix_payment_booking", def = "{'booking_id': 1}")
+        @CompoundIndex(name = "ix_payment_booking", def = "{'booking_id': 1}"),
+        @CompoundIndex(name = "ix_payment_customer_created", def = "{'customer_id': 1, 'created_at': -1}")
 })
 public class PaymentTransaction {
     @Id private UUID id;

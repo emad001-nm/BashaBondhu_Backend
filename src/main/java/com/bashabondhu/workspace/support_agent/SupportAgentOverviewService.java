@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class SupportAgentOverviewService {
@@ -25,7 +24,6 @@ public class SupportAgentOverviewService {
         this.priorities = priorities;
     }
 
-    @Transactional(readOnly = true)
     public SupportAgentOverviewView overview(UUID agentId) {
         List<SupportTicket> assigned = tickets.findAllByAssignedAgentId(agentId);
         Set<UUID> highPriorityIds = priorities.findAll().stream()

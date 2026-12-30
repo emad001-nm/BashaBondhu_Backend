@@ -147,11 +147,20 @@ public class ServiceDetailsService {
         String coverageStatus = "UNSPECIFIED";
         boolean bookable = false;
         Set<UUID> matchingLocationIds = Set.of();
+        CompletableFuture<Set<UUID>> providersHereFuture = null;
         if (locationId != null) {
             LocationNode target = locById.get(locationId);
             ServiceCoverageStatus resolved = target == null ? ServiceCoverageStatus.NOT_AVAILABLE : resolveCoverage(target, locById, covMap);
             coverageStatus = resolved.name();
-            if (target != null) matchingLocationIds = collectSubtree(target.getId(), activeLocations);
+            if (target != null) {
+                matchingLocationIds = collectSubtree(target.getId(), activeLocations);
+                final Set<UUID> subtree = matchingLocationIds;
+                // Overlap location-availability lookup with reviews, booking count, and provider hydration.
+                providersHereFuture = CompletableFuture.supplyAsync(() -> areaAvailability
+                        .findByLocationIdInAndAvailableTrue(subtree).stream()
+                        .map(ProviderAreaAvailability::getProviderId)
+                        .collect(Collectors.toSet()), executor);
+            }
         }
 
         long bookingCount = bookingCountFuture.join();
@@ -172,10 +181,7 @@ public class ServiceDetailsService {
 
         List<PublicProviderView> availableProViews = providersFuture.join();
         if (locationId != null) {
-            Set<UUID> providersAvailableHere = areaAvailability
-                    .findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
-                    .map(ProviderAreaAvailability::getProviderId)
-                    .collect(Collectors.toSet());
+            Set<UUID> providersAvailableHere = providersHereFuture == null ? Set.of() : providersHereFuture.join();
             availableProViews = availableProViews.stream()
                     .filter(provider -> providersAvailableHere.contains(provider.id()))
                     .limit(6)
@@ -184,7 +190,9 @@ public class ServiceDetailsService {
         }
 
         String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
-                ? cat.getImageUrl() : null;
+                ? cat.getImageUrl()
+                : (parent != null && parent.getImageUrl() != null && !parent.getImageUrl().isBlank()
+                        ? parent.getImageUrl() : null);
         String iconKey = (cat != null && cat.getIconKey() != null && !cat.getIconKey().isBlank())
                 ? cat.getIconKey()
                 : (parent != null ? parent.getIconKey() : null);

@@ -16,7 +16,8 @@ import java.util.UUID;
         @CompoundIndex(name = "ix_quotation_status_expiry", def = "{'status': 1, 'valid_until': 1}"),
         @CompoundIndex(name = "ix_quotation_service_created", def = "{'service_id': 1, 'created_at': -1}"),
         @CompoundIndex(name = "ix_quotation_booking", def = "{'booking_id': 1, 'created_at': 1}"),
-        @CompoundIndex(name = "ix_quotation_provider", def = "{'provider_id': 1, 'status': 1}")
+        @CompoundIndex(name = "ix_quotation_provider", def = "{'provider_id': 1, 'status': 1}"),
+        @CompoundIndex(name = "ix_quotation_customer_created", def = "{'customer_id': 1, 'created_at': -1}")
 })
 public class Quotation {
     @Id private UUID id;

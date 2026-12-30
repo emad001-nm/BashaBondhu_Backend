@@ -40,6 +40,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -100,6 +102,7 @@ public class AdminService {
     private final DisputeCaseRepository disputes;
     private final SupportTicketRepository supportTickets;
     private final CustomerReviewRepository reviews;
+    private final MongoTemplate mongo;
     private final Executor overviewQueryExecutor;
     private final AuthAuthorityCache authorityCache;
 
@@ -116,6 +119,7 @@ public class AdminService {
                         DisputeCaseRepository disputes,
                         SupportTicketRepository supportTickets,
                         CustomerReviewRepository reviews,
+                        MongoTemplate mongo,
                         @Qualifier("adminOverviewQueryExecutor") Executor overviewQueryExecutor,
                         AuthAuthorityCache authorityCache) {
         this.users = users;
@@ -131,6 +135,7 @@ public class AdminService {
         this.disputes = disputes;
         this.supportTickets = supportTickets;
         this.reviews = reviews;
+        this.mongo = mongo;
         this.overviewQueryExecutor = overviewQueryExecutor;
         this.authorityCache = authorityCache;
     }
@@ -144,15 +149,24 @@ public class AdminService {
         var categoryPopularityFuture = overviewQuery(services::categoryPopularity);
         var activeCategoriesFuture = overviewQuery(categories::countByActiveTrue);
         var activeServicesFuture = overviewQuery(services::countByActiveTrue);
-        var allBookingsFuture = overviewQuery(bookings::findAll);
-        var allLocationsFuture = overviewQuery(locations::findAll);
-        var allPaymentsFuture = overviewQuery(payments::findAll);
-        var allCommissionsFuture = overviewQuery(commissions::findAll);
-        var allPayoutsFuture = overviewQuery(payouts::findAll);
-        var allRefundsFuture = overviewQuery(refunds::findAll);
-        var allDisputesFuture = overviewQuery(disputes::findAll);
+        // Fetch only the exact fields needed for overview metrics & charts to slash MongoDB wire transfer & deserialization.
+        var allBookingsFuture = overviewQuery(() -> projectedFind(Booking.class,
+                "status", "booking_value", "provider_id", "created_at", "location_id"));
+        var allLocationsFuture = overviewQuery(() -> projectedFind(LocationNode.class,
+                "parent_id", "name", "level", "active"));
+        var allPaymentsFuture = overviewQuery(() -> projectedFind(PaymentTransaction.class,
+                "payment_method", "status", "created_at", "amount"));
+        var allCommissionsFuture = overviewQuery(() -> projectedFind(CommissionLedgerEntry.class,
+                "commission_amount", "provider_earnings"));
+        var allPayoutsFuture = overviewQuery(() -> projectedFind(PayoutRequest.class,
+                "status", "amount"));
+        var allRefundsFuture = overviewQuery(() -> projectedFind(RefundRequest.class,
+                "status", "amount"));
+        var allDisputesFuture = overviewQuery(() -> projectedFind(DisputeCase.class,
+                "status"));
         var supportCountFuture = overviewQuery(supportTickets::count);
-        var allReviewsFuture = overviewQuery(reviews::findAll);
+        var allReviewsFuture = overviewQuery(() -> projectedFind(CustomerReview.class,
+                "visibility", "rating"));
 
         // User statistics
         Map<Role, Long> roleCounts = new HashMap<>();
@@ -379,6 +393,14 @@ public class AdminService {
             cursor = cursor.getParentId() == null ? null : byId.get(cursor.getParentId());
         }
         return null;
+    }
+
+    private <T> List<T> projectedFind(Class<T> type, String... fields) {
+        Query query = new Query();
+        for (String field : fields) {
+            query.fields().include(field);
+        }
+        return mongo.find(query, type);
     }
 
     private <T> CompletableFuture<T> overviewQuery(Supplier<T> query) {

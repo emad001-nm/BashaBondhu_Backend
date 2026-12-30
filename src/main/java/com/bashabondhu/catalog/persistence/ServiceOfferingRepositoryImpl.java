@@ -6,6 +6,7 @@ import com.bashabondhu.catalog.domain.ServiceOffering;
 import com.bashabondhu.review.domain.ReviewVisibility;
 import com.bashabondhu.review.persistence.CustomerReviewRepository;
 import org.bson.Document;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -18,8 +19,9 @@ import org.springframework.data.support.PageableExecutionUtils;
 import org.springframework.stereotype.Repository;
 
 import java.util.*;
-import java.util.regex.Pattern;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.regex.Pattern;
 
 @Repository
 public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryCustom {
@@ -29,13 +31,16 @@ public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryC
     private final MongoTemplate mongo;
     private final BookingRepository bookings;
     private final CustomerReviewRepository reviews;
+    private final Executor executor;
 
     public ServiceOfferingRepositoryImpl(MongoTemplate mongo,
                                          @Lazy BookingRepository bookings,
-                                         @Lazy CustomerReviewRepository reviews) {
+                                         @Lazy CustomerReviewRepository reviews,
+                                         @Qualifier("applicationTaskExecutor") Executor executor) {
         this.mongo = mongo;
         this.bookings = bookings;
         this.reviews = reviews;
+        this.executor = executor;
     }
 
     @Override
@@ -70,9 +75,9 @@ public class ServiceOfferingRepositoryImpl implements ServiceOfferingRepositoryC
         if (activeServices.isEmpty()) return List.of();
 
         var bookingCountsFuture = CompletableFuture.supplyAsync(
-                () -> bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES));
+                () -> bookings.countServiceBookings(EXCLUDED_POPULARITY_STATUSES), executor);
         var reviewSummariesFuture = CompletableFuture.supplyAsync(
-                () -> reviews.summarizeByService(ReviewVisibility.PUBLISHED));
+                () -> reviews.summarizeByService(ReviewVisibility.PUBLISHED), executor);
         Map<UUID, Long> bookingCounts = new HashMap<>();
         bookingCountsFuture.join().forEach(row -> bookingCounts.put(row.getServiceId(), row.getBookingCount()));
 

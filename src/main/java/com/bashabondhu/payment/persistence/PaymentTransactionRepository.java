@@ -10,6 +10,7 @@ import java.util.UUID;
 
 public interface PaymentTransactionRepository extends MongoRepository<PaymentTransaction, UUID>, PaymentTransactionRepositoryCustom {
     long countByStatus(PaymentStatus status);
+    List<PaymentTransaction> findTop100ByStatusOrderByCreatedAtDesc(PaymentStatus status);
     List<PaymentTransaction> findByBookingIdOrderByCreatedAtDesc(UUID bookingId);
     List<PaymentTransaction> findByCustomerIdOrderByCreatedAtDesc(UUID customerId);
     @Query("{ 'created_at': { '$gte': ?0, '$lt': ?1 } }")

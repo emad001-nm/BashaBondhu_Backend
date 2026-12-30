@@ -13,6 +13,8 @@ import com.bashabondhu.support.domain.*;
 import com.bashabondhu.support.persistence.*;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,7 +24,6 @@ import java.util.*;
 import java.util.stream.Collectors;
 
 @Service
-@Transactional(readOnly = true)
 public class SupportManagementService {
     private final SupportTicketRepository tickets;
     private final SupportCategoryRepository categories;
@@ -30,14 +31,18 @@ public class SupportManagementService {
     private final SupportTicketHistoryRepository history;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
+    private final MongoTemplate mongo;
 
     public SupportManagementService(SupportTicketRepository t, SupportCategoryRepository c, SupportPriorityRepository p,
-                                    SupportTicketHistoryRepository h, UserAccountRepository u, AdminAuditRepository a) {
-        tickets = t; categories = c; priorities = p; history = h; users = u; audits = a;
+                                    SupportTicketHistoryRepository h, UserAccountRepository u, AdminAuditRepository a,
+                                    MongoTemplate mongo) {
+        tickets = t; categories = c; priorities = p; history = h; users = u; audits = a; this.mongo = mongo;
     }
 
     public Summary summary() {
-        List<SupportTicket> all = tickets.findAll();
+        Query q = new Query();
+        q.fields().include("status").include("priority_id").include("first_response_at").include("resolved_at").include("created_at");
+        List<SupportTicket> all = mongo.find(q, SupportTicket.class);
         Map<UUID, SupportPriority> priorityMap = priorities.findAll().stream()
                 .collect(Collectors.toMap(SupportPriority::getId, p -> p, (a, b) -> a));
         long resolved = 0, minutes = 0, overdue = 0;

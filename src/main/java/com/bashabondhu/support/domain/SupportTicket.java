@@ -13,7 +13,9 @@ import java.util.UUID;
 @Document(collection = "support_tickets")
 @CompoundIndexes({
         @CompoundIndex(name = "ix_support_ticket_status_created", def = "{'status': 1, 'created_at': -1}"),
-        @CompoundIndex(name = "ix_support_ticket_assignee_status", def = "{'assigned_agent_id': 1, 'status': 1}")
+        @CompoundIndex(name = "ix_support_ticket_assignee_status", def = "{'assigned_agent_id': 1, 'status': 1}"),
+        @CompoundIndex(name = "ix_support_ticket_assignee_created", def = "{'assigned_agent_id': 1, 'created_at': -1}"),
+        @CompoundIndex(name = "ix_support_ticket_requester_created", def = "{'requester_id': 1, 'created_at': -1}")
 })
 public class SupportTicket {
     @Id private UUID id;
