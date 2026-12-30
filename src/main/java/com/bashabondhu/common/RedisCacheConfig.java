@@ -31,7 +31,6 @@ public class RedisCacheConfig implements CachingConfigurer {
                         .allowIfSubType("com.bashabondhu.")
                         .allowIfSubType("java.util.")
                         .allowIfSubType("java.time.")
-                        .allowIfSubType("java.lang.")
                         .build(),
                 ObjectMapper.DefaultTyping.NON_FINAL,
                 JsonTypeInfo.As.PROPERTY);
@@ -41,7 +40,7 @@ public class RedisCacheConfig implements CachingConfigurer {
                 .disableCachingNullValues()
                 // Cache values have changed across deployments. A versioned prefix
                 // keeps old Redis payloads from being deserialized by the new build.
-                .computePrefixWith(cacheName -> "bashabondhu:v3:" + cacheName + "::")
+                .computePrefixWith(cacheName -> "bashabondhu:v4:" + cacheName + "::")
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(
                         new GenericJackson2JsonRedisSerializer(redisObjectMapper)));
 

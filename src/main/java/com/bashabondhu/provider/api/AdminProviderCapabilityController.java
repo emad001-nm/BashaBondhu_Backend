@@ -18,7 +18,7 @@ public class AdminProviderCapabilityController {
     public AdminProviderCapabilityController(ProviderCapabilityService capabilities) { this.capabilities = capabilities; }
     @GetMapping("/pending") public List<ProviderCapabilityView> pending() { return capabilities.pending(); }
     @PatchMapping("/{id}")
-    @CacheEvict(cacheNames = {"public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @CacheEvict(cacheNames = {"public-service-catalog", "public-service-details", "public-featured-providers", "public-provider-card", "public-provider-profile"}, allEntries = true)
     public ProviderCapabilityView decide(@AuthenticationPrincipal UUID actorId,
             @PathVariable UUID id, @Valid @RequestBody ProviderCapabilityDecisionRequest request, HttpServletRequest http) {
         return capabilities.decide(actorId, id, request, http.getRemoteAddr());

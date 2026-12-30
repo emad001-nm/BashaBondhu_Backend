@@ -21,6 +21,8 @@ public class CustomerAddress {
     private UUID districtId;
     @Field("upazila_id")
     private UUID upazilaId;
+    @Field("union_id")
+    private UUID unionId;
     @Field("area_id")
     private UUID areaId;
     @Field("location_id")
@@ -42,7 +44,7 @@ public class CustomerAddress {
     protected CustomerAddress() {}
 
     public CustomerAddress(UUID customerId, AddressLabel label, UUID divisionId, UUID districtId,
-                           UUID upazilaId, UUID areaId, UUID locationId, String houseNumber,
+                           UUID upazilaId, UUID unionId, UUID areaId, UUID locationId, String houseNumber,
                            String roadNumber, String postalCode, String directions, String formattedAddress) {
         this.id = UUID.randomUUID();
         this.customerId = customerId;
@@ -50,6 +52,7 @@ public class CustomerAddress {
         this.divisionId = divisionId;
         this.districtId = districtId;
         this.upazilaId = upazilaId;
+        this.unionId = unionId;
         this.areaId = areaId;
         this.locationId = locationId;
         this.houseNumber = clean(houseNumber);
@@ -62,13 +65,14 @@ public class CustomerAddress {
 
     private static String clean(String v) { return v == null || v.isBlank() ? null : v.trim(); }
 
-    public void update(AddressLabel label, UUID divisionId, UUID districtId, UUID upazilaId, UUID areaId,
+    public void update(AddressLabel label, UUID divisionId, UUID districtId, UUID upazilaId, UUID unionId, UUID areaId,
                        UUID locationId, String houseNumber, String roadNumber, String postalCode,
                        String directions, String formattedAddress) {
         this.label = label == null ? AddressLabel.HOME : label;
         this.divisionId = divisionId;
         this.districtId = districtId;
         this.upazilaId = upazilaId;
+        this.unionId = unionId;
         this.areaId = areaId;
         this.locationId = locationId;
         this.houseNumber = clean(houseNumber);
@@ -86,6 +90,7 @@ public class CustomerAddress {
     public UUID getDivisionId() { return divisionId; }
     public UUID getDistrictId() { return districtId; }
     public UUID getUpazilaId() { return upazilaId; }
+    public UUID getUnionId() { return unionId; }
     public UUID getAreaId() { return areaId; }
     public UUID getLocationId() { return locationId; }
     public String getHouseNumber() { return houseNumber; }

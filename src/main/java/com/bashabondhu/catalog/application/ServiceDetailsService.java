@@ -25,6 +25,8 @@ import com.bashabondhu.review.persistence.CustomerReviewRepository;
 import com.bashabondhu.servicearea.domain.ServiceAreaCoverage;
 import com.bashabondhu.servicearea.domain.ServiceCoverageStatus;
 import com.bashabondhu.servicearea.persistence.ServiceAreaCoverageRepository;
+import com.bashabondhu.servicearea.persistence.ProviderAreaAvailabilityRepository;
+import com.bashabondhu.servicearea.domain.ProviderAreaAvailability;
 import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.cache.annotation.Cacheable;
@@ -48,6 +50,7 @@ public class ServiceDetailsService {
     private final WarrantyPolicyRepository warrantyPolicies;
     private final LocationRepository locations;
     private final ServiceAreaCoverageRepository coverages;
+    private final ProviderAreaAvailabilityRepository areaAvailability;
     private final BookingRepository bookings;
     private final CustomerReviewRepository reviews;
     private final UserAccountRepository users;
@@ -60,6 +63,7 @@ public class ServiceDetailsService {
                                  WarrantyPolicyRepository warrantyPolicies,
                                  LocationRepository locations,
                                  ServiceAreaCoverageRepository coverages,
+                                 ProviderAreaAvailabilityRepository areaAvailability,
                                  BookingRepository bookings,
                                  CustomerReviewRepository reviews,
                                  UserAccountRepository users,
@@ -71,6 +75,7 @@ public class ServiceDetailsService {
         this.warrantyPolicies = warrantyPolicies;
         this.locations = locations;
         this.coverages = coverages;
+        this.areaAvailability = areaAvailability;
         this.bookings = bookings;
         this.reviews = reviews;
         this.users = users;
@@ -99,7 +104,7 @@ public class ServiceDetailsService {
         var reviewsFuture = CompletableFuture.supplyAsync(
                 () -> reviews.findByServiceIdAndVisibilityOrderByCreatedAtDesc(svc.getId(), ReviewVisibility.PUBLISHED), executor);
         var providersFuture = CompletableFuture.supplyAsync(
-                () -> publicProviders.providersForService(svc.getId(), 6), executor);
+                () -> publicProviders.providersForService(svc.getId(), 100), executor);
 
         List<ServiceCategory> loadedCategories = catsFuture.join();
         Set<UUID> activeRootIds = loadedCategories.stream().filter(c -> c.getParentId() == null)
@@ -141,11 +146,12 @@ public class ServiceDetailsService {
 
         String coverageStatus = "UNSPECIFIED";
         boolean bookable = false;
+        Set<UUID> matchingLocationIds = Set.of();
         if (locationId != null) {
             LocationNode target = locById.get(locationId);
             ServiceCoverageStatus resolved = target == null ? ServiceCoverageStatus.NOT_AVAILABLE : resolveCoverage(target, locById, covMap);
             coverageStatus = resolved.name();
-            bookable = resolved == ServiceCoverageStatus.ACTIVE;
+            if (target != null) matchingLocationIds = collectSubtree(target.getId(), activeLocations);
         }
 
         long bookingCount = bookingCountFuture.join();
@@ -165,6 +171,17 @@ public class ServiceDetailsService {
                 .toList();
 
         List<PublicProviderView> availableProViews = providersFuture.join();
+        if (locationId != null) {
+            Set<UUID> providersAvailableHere = areaAvailability
+                    .findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
+                    .map(ProviderAreaAvailability::getProviderId)
+                    .collect(Collectors.toSet());
+            availableProViews = availableProViews.stream()
+                    .filter(provider -> providersAvailableHere.contains(provider.id()))
+                    .limit(6)
+                    .toList();
+            bookable = coverageStatus.equals(ServiceCoverageStatus.ACTIVE.name()) && !availableProViews.isEmpty();
+        }
 
         String imageUrl = (cat != null && cat.getImageUrl() != null && !cat.getImageUrl().isBlank())
                 ? cat.getImageUrl() : null;
@@ -234,6 +251,26 @@ public class ServiceDetailsService {
             cursor = cursor.getParentId() == null ? null : byId.get(cursor.getParentId());
         }
         return ServiceCoverageStatus.NOT_AVAILABLE;
+    }
+
+    private Set<UUID> collectSubtree(UUID rootId, List<LocationNode> activeLocations) {
+        Map<UUID, List<UUID>> children = new HashMap<>();
+        for (LocationNode node : activeLocations) {
+            if (node.getParentId() != null) {
+                children.computeIfAbsent(node.getParentId(), ignored -> new ArrayList<>()).add(node.getId());
+            }
+        }
+        Set<UUID> result = new HashSet<>();
+        Deque<UUID> queue = new ArrayDeque<>();
+        result.add(rootId);
+        queue.add(rootId);
+        while (!queue.isEmpty()) {
+            UUID current = queue.removeFirst();
+            for (UUID child : children.getOrDefault(current, List.of())) {
+                if (result.add(child)) queue.addLast(child);
+            }
+        }
+        return result;
     }
 
     private static String readable(String slug) {

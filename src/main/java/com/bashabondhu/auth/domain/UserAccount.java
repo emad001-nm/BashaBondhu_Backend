@@ -30,6 +30,9 @@ public class UserAccount {
     @Field("password_hash")
     private String passwordHash;
 
+    @Field("token_version")
+    private int tokenVersion;
+
     private Role role;
 
     private AccountStatus status = AccountStatus.ACTIVE;
@@ -63,6 +66,7 @@ public class UserAccount {
     public String getPhone() { return phone; }
     public String getPhotoUrl() { return photoUrl; }
     public String getPasswordHash() { return passwordHash; }
+    public int getTokenVersion() { return tokenVersion; }
     public void updateProfile(String fullName, String phone) {
         this.fullName = fullName.trim();
         this.phone = phone == null || phone.isBlank() ? null : phone.trim();
@@ -74,19 +78,26 @@ public class UserAccount {
     }
     public void updatePasswordHash(String passwordHash) {
         this.passwordHash = passwordHash;
+        this.tokenVersion++;
         this.updatedAt = Instant.now();
     }
     public Role getRole() { return role; }
     public void setRole(Role role) {
-        this.role = role;
-        this.updatedAt = Instant.now();
+        if (this.role != role) {
+            this.role = role;
+            this.tokenVersion++;
+            this.updatedAt = Instant.now();
+        }
     }
     public Instant getCreatedAt() { return createdAt; }
     public boolean isActive() { return status == AccountStatus.ACTIVE; }
     public AccountStatus getStatus() { return status; }
     public void setStatus(AccountStatus status) {
-        this.status = status;
-        this.updatedAt = Instant.now();
+        if (this.status != status) {
+            this.status = status;
+            this.tokenVersion++;
+            this.updatedAt = Instant.now();
+        }
     }
     public boolean isEmailVerified() { return emailVerified; }
     public void setEmailVerified(boolean emailVerified) {

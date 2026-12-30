@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.Locale;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -109,7 +110,41 @@ public class ServiceAreaManagementService {
                     manager == null ? null : manager.getId(), manager == null ? null : manager.getFullName(),
                     operatorId, operator == null ? null : operator.getFullName(), assignedCount, availableCount));
         }
-        return new ServiceAreaDashboardView(activeLocations.size(), coveredCount, unservedLeaves, availableProviders, result);
+        return new ServiceAreaDashboardView(activeLocations.size(), coveredCount, unservedLeaves, availableProviders,
+                result, result.size(), result.isEmpty() ? 0 : 1, 0, result.size());
+    }
+
+    @Transactional(readOnly = true)
+    public ServiceAreaDashboardView page(String query, String coverageFilter, int requestedPage, int requestedSize) {
+        ServiceAreaDashboardView dashboard = list();
+        Map<UUID, ServiceAreaView> byId = new HashMap<>();
+        dashboard.locations().forEach(location -> byId.put(location.locationId(), location));
+        String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        List<ServiceAreaView> filtered = dashboard.locations().stream()
+                .filter(location -> term.isEmpty() || locationPath(location, byId).toLowerCase(Locale.ROOT).contains(term)
+                        || location.code().toLowerCase(Locale.ROOT).contains(term))
+                .filter(location -> coverageFilter == null || coverageFilter.isBlank() || coverageFilter.equalsIgnoreCase("ALL")
+                        || location.coverageStatus().name().equalsIgnoreCase(coverageFilter))
+                .toList();
+        int size = Math.max(1, Math.min(requestedSize, 100));
+        int total = filtered.size();
+        int pages = total == 0 ? 0 : (int) Math.ceil((double) total / size);
+        int page = pages == 0 ? 0 : Math.min(Math.max(0, requestedPage), pages - 1);
+        int from = Math.min(page * size, total);
+        int to = Math.min(from + size, total);
+        return new ServiceAreaDashboardView(dashboard.activeLocations(), dashboard.coveredLocations(),
+                dashboard.unservedLeafLocations(), dashboard.availableProviders(), filtered.subList(from, to), total,
+                pages, page, size);
+    }
+
+    private String locationPath(ServiceAreaView location, Map<UUID, ServiceAreaView> byId) {
+        List<String> names = new ArrayList<>();
+        ServiceAreaView cursor = location;
+        while (cursor != null) {
+            names.add(cursor.name());
+            cursor = cursor.parentId() == null ? null : byId.get(cursor.parentId());
+        }
+        return String.join(" / ", names);
     }
 
     @Transactional(readOnly = true)

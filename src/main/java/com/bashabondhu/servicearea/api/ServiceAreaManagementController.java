@@ -33,8 +33,11 @@ public class ServiceAreaManagementController {
     }
 
     @GetMapping
-    public ServiceAreaDashboardView list() {
-        return serviceAreas.list();
+    public ServiceAreaDashboardView list(@RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "ALL") String coverage,
+            @RequestParam(defaultValue = "0") @Min(0) int page,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(100) int size) {
+        return serviceAreas.page(q, coverage, page, size);
     }
 
     @GetMapping("/options")

@@ -5,6 +5,7 @@ import com.bashabondhu.common.exception.ConflictException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import com.bashabondhu.security.AuthAuthorityCache;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +21,18 @@ public class PasswordResetService {
     private final StringRedisTemplate redis;
     private final PasswordEncoder encoder;
     private final AppsScriptOtpSender sender;
+    private final AuthAuthorityCache authorityCache;
     @Value("${app.otp.ttl-seconds:600}") private long ttlSeconds;
     @Value("${app.otp.resend-seconds:60}") private long resendSeconds;
 
     public PasswordResetService(UserAccountRepository users, StringRedisTemplate redis,
-                                PasswordEncoder encoder, AppsScriptOtpSender sender) {
+                                PasswordEncoder encoder, AppsScriptOtpSender sender,
+                                AuthAuthorityCache authorityCache) {
         this.users = users;
         this.redis = redis;
         this.encoder = encoder;
         this.sender = sender;
+        this.authorityCache = authorityCache;
     }
 
     public String request(String rawEmail) {
@@ -68,6 +72,7 @@ public class PasswordResetService {
                 .orElseThrow(() -> new ConflictException("The recovery code is invalid or expired."));
         user.updatePasswordHash(encoder.encode(newPassword));
         users.save(user);
+        authorityCache.evict(user.getId());
         redis.delete(codeKey);
         redis.delete(attemptsKey);
         redis.delete("auth:password-reset:cooldown:" + email);

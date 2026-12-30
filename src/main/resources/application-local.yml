@@ -3,11 +3,14 @@ app:
     jwt-secret: ${JWT_SECRET:QmFzaGFCb25kaHUtbG9jYWwtZGV2LW9ubHkta2V5LTMyYnl0ZXM=}
     access-token-ttl: ${JWT_ACCESS_TTL:PT15M}
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
+    issuer: ${JWT_ISSUER:basha-bondhu}
+    audience: ${JWT_AUDIENCE:bashabondhu-api}
   catalog-seed:
     enabled: true
+  location-seed:
+    enabled: ${LOCATION_SEED_ENABLED:false}
   demo-seed:
-    enabled: ${DEMO_SEED_ENABLED:true}
+    enabled: ${DEMO_SEED_ENABLED:false}
 spring:
-  data:
-    mongodb:
-      uri: ${MONGODB_URI}
+  mongodb:
+    uri: ${MONGODB_URI:mongodb://localhost:27017/bashabondhu?replicaSet=rs0}

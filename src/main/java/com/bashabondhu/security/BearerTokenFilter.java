@@ -75,10 +75,11 @@ public class BearerTokenFilter extends OncePerRequestFilter {
         String header = request.getHeader("Authorization");
         if (header != null && header.startsWith("Bearer ") && SecurityContextHolder.getContext().getAuthentication() == null) {
             try {
-                UUID userId = UUID.fromString(tokenService.subject(header.substring(7)));
+                TokenService.TokenPrincipal token = tokenService.principal(header.substring(7));
+                UUID userId = token.userId();
                 AuthAuthorityCache.CachedPrincipal cached = authorityCache.get(userId);
                 if (cached != null) {
-                    if (cached.active()) {
+                    if (cached.active() && cached.tokenVersion() == token.tokenVersion()) {
                         var authentication = new UsernamePasswordAuthenticationToken(userId, null, cached.authorities());
                         SecurityContextHolder.getContext().setAuthentication(authentication);
                     }
@@ -135,11 +136,13 @@ public class BearerTokenFilter extends OncePerRequestFilter {
                         };
                         authorities.add(new SimpleGrantedAuthority("PERM_" + mapped));
                     }));
-                    authorityCache.put(userId, true, authorities);
-                    var authentication = new UsernamePasswordAuthenticationToken(user.getId(), null, authorities);
-                    SecurityContextHolder.getContext().setAuthentication(authentication);
+                    authorityCache.put(userId, true, user.getTokenVersion(), authorities);
+                    if (user.getTokenVersion() == token.tokenVersion()) {
+                        var authentication = new UsernamePasswordAuthenticationToken(user.getId(), null, authorities);
+                        SecurityContextHolder.getContext().setAuthentication(authentication);
+                    }
                 } else {
-                    authorityCache.put(userId, false, java.util.Set.of());
+                    authorityCache.put(userId, false, user == null ? -1 : user.getTokenVersion(), java.util.Set.of());
                 }
             } catch (JwtException | IllegalArgumentException ignored) {
                 SecurityContextHolder.clearContext();

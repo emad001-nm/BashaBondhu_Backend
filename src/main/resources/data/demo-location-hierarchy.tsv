@@ -1,0 +1,4 @@
+level	code	parentCode	name
+UPAZILA_THANA	dhanmondi	dhaka	Dhanmondi Thana
+UNION_WARD	ward-15	dhanmondi	Dhanmondi Ward 15
+AREA_LOCALITY	dhanmondi-residential	ward-15	Dhanmondi Residential Area

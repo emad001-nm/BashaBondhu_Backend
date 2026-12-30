@@ -13,6 +13,7 @@ import com.bashabondhu.common.exception.ConflictException;
 import com.bashabondhu.common.exception.NotFoundException;
 import com.bashabondhu.security.JwtProperties;
 import com.bashabondhu.security.TokenService;
+import com.bashabondhu.security.AuthAuthorityCache;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -31,16 +32,19 @@ public class AuthService {
     private final JwtProperties jwtProperties;
     private final UserAccessRoleRepository accessRoles;
     private final ManagerProfileRepository managerProfiles;
+    private final AuthAuthorityCache authorityCache;
 
     public AuthService(UserAccountRepository users, PasswordEncoder passwordEncoder,
                        TokenService tokenService, JwtProperties jwtProperties,
-                       UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles) {
+                       UserAccessRoleRepository accessRoles, ManagerProfileRepository managerProfiles,
+                       AuthAuthorityCache authorityCache) {
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
         this.jwtProperties = jwtProperties;
         this.accessRoles = accessRoles;
         this.managerProfiles = managerProfiles;
+        this.authorityCache = authorityCache;
     }
 
     @Transactional
@@ -96,6 +100,7 @@ public class AuthService {
             throw new BadCredentialsException("Current password is incorrect.");
         user.updatePasswordHash(passwordEncoder.encode(newPassword));
         users.save(user);
+        authorityCache.evict(id);
     }
 
     private AuthResponse response(UserAccount user) {

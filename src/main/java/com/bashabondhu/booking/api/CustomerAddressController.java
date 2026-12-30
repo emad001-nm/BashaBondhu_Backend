@@ -47,6 +47,7 @@ public class CustomerAddressController {
                 req.divisionId(),
                 req.districtId(),
                 req.upazilaId(),
+                req.unionId(),
                 req.areaId(),
                 req.locationId(),
                 req.houseNumber(),
@@ -69,7 +70,7 @@ public class CustomerAddressController {
         locations.findById(req.locationId()).orElseThrow(() -> new NotFoundException("Selected location not found."));
         CustomerAddress existing = addresses.findByIdAndCustomerId(id, customerId)
                 .orElseThrow(() -> new NotFoundException("Address not found."));
-        existing.update(req.label(), req.divisionId(), req.districtId(), req.upazilaId(), req.areaId(),
+        existing.update(req.label(), req.divisionId(), req.districtId(), req.upazilaId(), req.unionId(), req.areaId(),
                 req.locationId(), req.houseNumber(), req.roadNumber(), req.postalCode(), req.directions(), req.formattedAddress());
         existing = addresses.save(existing);
         return view(existing);
@@ -104,7 +105,7 @@ public class CustomerAddressController {
 
     private AddressView view(CustomerAddress a) {
         return new AddressView(a.getId(), a.getLabel(), a.getDivisionId(), a.getDistrictId(),
-                a.getUpazilaId(), a.getAreaId(), a.getLocationId(), a.getHouseNumber(),
+                a.getUpazilaId(), a.getUnionId(), a.getAreaId(), a.getLocationId(), a.getHouseNumber(),
                 a.getRoadNumber(), a.getPostalCode(), a.getDirections(), a.getFormattedAddress(), a.isDefaultAddress(), a.getCreatedAt());
     }
 
@@ -113,6 +114,7 @@ public class CustomerAddressController {
             UUID divisionId,
             UUID districtId,
             UUID upazilaId,
+            UUID unionId,
             UUID areaId,
             @NotNull UUID locationId,
             @Size(max = 120) String houseNumber,
@@ -128,6 +130,7 @@ public class CustomerAddressController {
             UUID divisionId,
             UUID districtId,
             UUID upazilaId,
+            UUID unionId,
             UUID areaId,
             UUID locationId,
             String houseNumber,

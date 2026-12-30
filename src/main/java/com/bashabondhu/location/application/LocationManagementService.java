@@ -14,8 +14,10 @@ import com.bashabondhu.location.domain.LocationNode;
 import com.bashabondhu.location.persistence.LocationRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -23,9 +25,11 @@ public class LocationManagementService {
     private final LocationRepository locations;
     private final UserAccountRepository users;
     private final AdminAuditRepository audits;
+    private final MongoTemplate mongoTemplate;
 
-    public LocationManagementService(LocationRepository locations, UserAccountRepository users, AdminAuditRepository audits) {
-        this.locations = locations; this.users = users; this.audits = audits;
+    public LocationManagementService(LocationRepository locations, UserAccountRepository users, AdminAuditRepository audits,
+            MongoTemplate mongoTemplate) {
+        this.locations = locations; this.users = users; this.audits = audits; this.mongoTemplate = mongoTemplate;
     }
 
     @Transactional(readOnly = true)
@@ -79,19 +83,74 @@ public class LocationManagementService {
 
     @Transactional
     public int importRows(UUID actorId, LocationImportRequest request, String remoteAddress) {
-        List<LocationNode> pending = new ArrayList<>();
-        for (LocationImportRequest.Row row : request.locations()) {
-            UUID parentId = resolveParent(row.parentCode(), row.level());
-            validateParent(parentId, row.level());
-            validateOperator(row.regionalOperatorId());
-            validateUnique(parentId, row.code(), null);
-            LocationNode node = new LocationNode(parentId, row.name().trim(), row.code().trim(), row.level(), row.regionalOperatorId());
-            node = locations.save(node);
-            pending.add(node);
+        Map<String, List<LocationNode>> locationsByLevelAndCode = new java.util.HashMap<>();
+        java.util.Set<String> usedParentCodes = new java.util.HashSet<>();
+        for (LocationNode location : locations.findAll()) {
+            locationsByLevelAndCode.computeIfAbsent(levelCodeKey(location.getLevel(), location.getCode()), ignored -> new ArrayList<>()).add(location);
+            usedParentCodes.add(parentCodeKey(location.getParentId(), location.getCode()));
         }
+        List<LocationNode> pending = new ArrayList<>(request.locations().size());
+        for (LocationImportRequest.Row row : request.locations()) {
+            LocationNode parent = resolveParent(row.parentCode(), row.level(), locationsByLevelAndCode);
+            UUID parentId = parent == null ? null : parent.getId();
+            validateParent(parent, row.level());
+            validateOperator(row.regionalOperatorId());
+            String uniqueKey = parentCodeKey(parentId, row.code());
+            if (!usedParentCodes.add(uniqueKey)) {
+                throw new ConflictException("A location with this code already exists under the selected parent.");
+            }
+            LocationNode node = new LocationNode(parentId, row.name().trim(), row.code().trim(), row.level(), row.regionalOperatorId());
+            pending.add(node);
+            locationsByLevelAndCode.computeIfAbsent(levelCodeKey(node.getLevel(), node.getCode()), ignored -> new ArrayList<>()).add(node);
+        }
+        if (!pending.isEmpty()) mongoTemplate.insertAll(pending);
         audits.save(new AdminAuditRecord(actorId, "LOCATIONS_IMPORTED", "LOCATION", "BATCH", null,
                 "Imported " + pending.size() + " location rows", remoteAddress));
         return pending.size();
+    }
+
+    private void validateParent(LocationNode parent, LocationLevel level) {
+        LocationLevel expected = expectedParent(level);
+        if (expected == null) {
+            if (parent != null) throw new ConflictException("Country level locations cannot have a parent.");
+            return;
+        }
+        if (parent == null) throw new ConflictException("This location level requires a parent location.");
+        if (parent.getLevel() != expected) throw new ConflictException("Select a parent at the preceding hierarchy level.");
+        if (!parent.isActive()) throw new ConflictException("Select an active parent location.");
+    }
+
+    private LocationNode resolveParent(String parentCode, LocationLevel childLevel,
+            Map<String, List<LocationNode>> locationsByLevelAndCode) {
+        LocationLevel expected = expectedParent(childLevel);
+        if (expected == null) {
+            if (parentCode != null && !parentCode.isBlank()) throw new ConflictException("Country level locations cannot have a parent.");
+            return null;
+        }
+        if (parentCode == null || parentCode.isBlank()) throw new ConflictException("Each imported location needs its parentCode.");
+        List<LocationNode> matches = locationsByLevelAndCode.getOrDefault(levelCodeKey(expected, parentCode.trim()), List.of());
+        if (matches.isEmpty()) throw new NotFoundException("Parent location code not found before import row: " + parentCode);
+        if (matches.size() > 1) throw new ConflictException("Parent code must uniquely identify a location at the preceding hierarchy level: " + parentCode);
+        return matches.getFirst();
+    }
+
+    private LocationLevel expectedParent(LocationLevel level) {
+        return switch (level) {
+            case COUNTRY -> null;
+            case DIVISION -> LocationLevel.COUNTRY;
+            case DISTRICT -> LocationLevel.DIVISION;
+            case UPAZILA_THANA -> LocationLevel.DISTRICT;
+            case UNION_WARD -> LocationLevel.UPAZILA_THANA;
+            case AREA_LOCALITY -> LocationLevel.UNION_WARD;
+        };
+    }
+
+    private String levelCodeKey(LocationLevel level, String code) {
+        return level.name() + ":" + code.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private String parentCodeKey(UUID parentId, String code) {
+        return (parentId == null ? "ROOT" : parentId.toString()) + ":" + code.trim().toLowerCase(java.util.Locale.ROOT);
     }
 
     private void validateParent(UUID parentId, LocationLevel level) {
@@ -111,20 +170,6 @@ public class LocationManagementService {
         LocationNode parent = requireLocation(parentId);
         if (parent.getLevel() != expected) throw new ConflictException("Select a parent at the preceding hierarchy level.");
         if (!parent.isActive()) throw new ConflictException("Select an active parent location.");
-    }
-
-    private UUID resolveParent(String parentCode, LocationLevel childLevel) {
-        if (childLevel == LocationLevel.COUNTRY) return null;
-        if (parentCode == null || parentCode.isBlank()) throw new ConflictException("Each imported location needs its parentCode.");
-        LocationLevel expected = switch (childLevel) {
-            case COUNTRY -> null; case DIVISION -> LocationLevel.COUNTRY; case DISTRICT -> LocationLevel.DIVISION;
-            case UPAZILA_THANA -> LocationLevel.DISTRICT; case UNION_WARD -> LocationLevel.UPAZILA_THANA;
-            case AREA_LOCALITY -> LocationLevel.UNION_WARD;
-        };
-        return locations.findAllByOrderByLevelAscNameAsc().stream()
-                .filter(location -> location.getLevel() == expected && location.getCode().equalsIgnoreCase(parentCode.trim()))
-                .map(LocationNode::getId).findFirst()
-                .orElseThrow(() -> new NotFoundException("Parent location code not found before import row: " + parentCode));
     }
 
     private void validateOperator(UUID id) {

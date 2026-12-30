@@ -18,9 +18,11 @@ import java.util.UUID;
 @Component
 public class AuthAuthorityCache {
     private static final int MAX_ENTRIES = 1000;
-    private static final long TTL_MILLIS = 60_000L;
+    // Keep account suspension and permission revocation propagation bounded to five seconds.
+    private static final long TTL_MILLIS = 5_000L;
 
-    public record CachedPrincipal(boolean active, Set<SimpleGrantedAuthority> authorities, long expiresAtMillis) {}
+    public record CachedPrincipal(boolean active, int tokenVersion,
+                                  Set<SimpleGrantedAuthority> authorities, long expiresAtMillis) {}
 
     private final Map<UUID, CachedPrincipal> entries = Collections.synchronizedMap(
             new LinkedHashMap<>(128, 0.75f, true) {
@@ -40,9 +42,8 @@ public class AuthAuthorityCache {
         return cached;
     }
 
-    public void put(UUID userId, boolean active, Set<SimpleGrantedAuthority> authorities) {
-        entries.put(userId, new CachedPrincipal(
-                active,
+    public void put(UUID userId, boolean active, int tokenVersion, Set<SimpleGrantedAuthority> authorities) {
+        entries.put(userId, new CachedPrincipal(active, tokenVersion,
                 Set.copyOf(List.copyOf(authorities)),
                 Instant.now().toEpochMilli() + TTL_MILLIS));
     }

@@ -1,8 +1,9 @@
 package com.bashabondhu.common;
 
 import org.bson.types.Decimal128;
+import org.bson.UuidRepresentation;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.boot.autoconfigure.mongo.MongoClientSettingsBuilderCustomizer;
+import org.springframework.boot.mongodb.autoconfigure.MongoClientSettingsBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.convert.converter.Converter;
@@ -53,6 +54,7 @@ public class MongoConfig {
     @Bean
     MongoClientSettingsBuilderCustomizer mongoPoolCustomizer() {
         return builder -> builder
+                .uuidRepresentation(UuidRepresentation.STANDARD)
                 .applyToConnectionPoolSettings(pool -> pool
                         .minSize(2)
                         .maxSize(30)

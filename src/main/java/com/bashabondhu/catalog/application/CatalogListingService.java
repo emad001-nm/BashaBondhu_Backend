@@ -16,6 +16,8 @@ import com.bashabondhu.catalog.persistence.ServiceOfferingRepository;
 import com.bashabondhu.catalog.persistence.ServicePricingVersionRepository;
 import com.bashabondhu.location.domain.LocationNode;
 import com.bashabondhu.location.persistence.LocationRepository;
+import com.bashabondhu.provider.domain.ProviderCapabilityStatus;
+import com.bashabondhu.provider.persistence.ProviderServiceCapabilityRepository;
 import com.bashabondhu.review.domain.CustomerReview;
 import com.bashabondhu.review.domain.ReviewVisibility;
 import com.bashabondhu.review.persistence.CustomerReviewRepository;
@@ -51,6 +53,7 @@ public class CatalogListingService {
     private final LocationRepository locations;
     private final ServiceAreaCoverageRepository coverages;
     private final ProviderAreaAvailabilityRepository areaAvailability;
+    private final ProviderServiceCapabilityRepository capabilities;
     private final UserAccountRepository users;
     private final BookingRepository bookings;
     private final CustomerReviewRepository reviews;
@@ -63,6 +66,7 @@ public class CatalogListingService {
                                  LocationRepository locations,
                                  ServiceAreaCoverageRepository coverages,
                                  ProviderAreaAvailabilityRepository areaAvailability,
+                                 ProviderServiceCapabilityRepository capabilities,
                                  UserAccountRepository users,
                                  BookingRepository bookings,
                                  CustomerReviewRepository reviews,
@@ -74,6 +78,7 @@ public class CatalogListingService {
         this.locations = locations;
         this.coverages = coverages;
         this.areaAvailability = areaAvailability;
+        this.capabilities = capabilities;
         this.users = users;
         this.bookings = bookings;
         this.reviews = reviews;
@@ -131,6 +136,8 @@ public class CatalogListingService {
         String coverageStatus = "UNSPECIFIED";
         long availableProvidersCount;
         boolean locationActiveAndCovered = false;
+        Set<UUID> matchingLocationIds = Set.of();
+        Set<UUID> activeProviderIds = Set.of();
         if (locationId != null) {
             List<LocationNode> activeLocs = activeLocsFuture.join();
             Map<UUID, LocationNode> locById = activeLocs.stream()
@@ -145,10 +152,11 @@ public class CatalogListingService {
                 ServiceCoverageStatus resolved = resolveCoverage(selected, locById, covMap);
                 coverageStatus = resolved.name();
                 locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
-                Set<UUID> subtree = collectSubtree(selected.getId(), activeLocs);
-                Set<UUID> activeProviderIds = activeProviderIdsFuture.join();
-                availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
-                        .filter(a -> activeProviderIds.contains(a.getProviderId()))
+                matchingLocationIds = collectSubtree(selected.getId(), activeLocs);
+                Set<UUID> activeIds = activeProviderIdsFuture.join();
+                activeProviderIds = activeIds;
+                availableProvidersCount = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
+                        .filter(a -> activeIds.contains(a.getProviderId()))
                         .map(ProviderAreaAvailability::getProviderId)
                         .distinct()
                         .count();
@@ -159,6 +167,9 @@ public class CatalogListingService {
 
         List<ServiceOffering> activeServices = servicesFuture.join();
         List<UUID> activeServiceIds = activeServices.stream().map(ServiceOffering::getId).toList();
+        Map<UUID, Long> availableProvidersByService = locationId == null || !locationActiveAndCovered
+                ? Map.of()
+                : countAvailableProvidersByService(activeServiceIds, activeProviderIds, matchingLocationIds);
 
         var pricesFuture = CompletableFuture.supplyAsync(
                 () -> activeServiceIds.isEmpty() ? List.<com.bashabondhu.catalog.domain.ServicePricingVersion>of()
@@ -209,8 +220,6 @@ public class CatalogListingService {
         }
 
         String term = normalize(query);
-        boolean bookable = locationId != null && locationActiveAndCovered;
-
         List<CatalogListingView> all = new ArrayList<>();
         for (ServiceOffering svc : activeServices) {
             String svcSlug = svc.getCategorySlug().toLowerCase(Locale.ROOT);
@@ -227,7 +236,9 @@ public class CatalogListingService {
                 if (!haystack.contains(term)) continue;
             }
 
-            if (availableOnly && locationId != null && !locationActiveAndCovered) continue;
+            long serviceProviderCount = availableProvidersByService.getOrDefault(svc.getId(), 0L);
+            boolean serviceBookable = locationActiveAndCovered && serviceProviderCount > 0;
+            if (availableOnly && locationId != null && !serviceBookable) continue;
 
             BigDecimal effectivePrice = currentPrices.getOrDefault(svc.getId(), svc.getStartingPrice());
             if (svc.getPricingMethod() == PricingMethod.QUOTATION_REQUIRED
@@ -276,8 +287,8 @@ public class CatalogListingService {
                     svcReviews == null ? 0L : svcReviews.getReviewCount(),
                     bookingCounts.getOrDefault(svc.getId(), 0L),
                     coverageStatus,
-                    availableProvidersCount,
-                    bookable
+                    locationId == null ? availableProvidersCount : serviceProviderCount,
+                    serviceBookable
             ));
         }
 
@@ -330,7 +341,9 @@ public class CatalogListingService {
         }
         String coverageStatus = "UNSPECIFIED";
         long availableProviders;
-        boolean bookable = false;
+        Set<UUID> activeProviderIds = Set.of();
+        Set<UUID> matchingLocationIds = Set.of();
+        boolean locationActiveAndCovered = false;
         if (locationId == null) {
             availableProviders = users.countByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
         } else {
@@ -347,14 +360,19 @@ public class CatalogListingService {
             } else {
                 ServiceCoverageStatus resolved = resolveCoverage(selected, locationsById, coverageByLocation);
                 coverageStatus = resolved.name();
-                bookable = resolved == ServiceCoverageStatus.ACTIVE;
-                Set<UUID> subtree = collectSubtree(selected.getId(), activeLocations);
-                Set<UUID> activeProviderIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
-                availableProviders = areaAvailability.findByLocationIdInAndAvailableTrue(subtree).stream()
-                        .filter(availability -> activeProviderIds.contains(availability.getProviderId()))
+                locationActiveAndCovered = resolved == ServiceCoverageStatus.ACTIVE;
+                matchingLocationIds = collectSubtree(selected.getId(), activeLocations);
+                Set<UUID> activeIds = users.findIdsByRoleAndStatus(Role.PROVIDER, AccountStatus.ACTIVE);
+                activeProviderIds = activeIds;
+                availableProviders = areaAvailability.findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
+                        .filter(availability -> activeIds.contains(availability.getProviderId()))
                         .map(ProviderAreaAvailability::getProviderId).distinct().count();
             }
         }
+
+        Map<UUID, Long> availableProvidersByService = locationId == null || !locationActiveAndCovered
+                ? Map.of()
+                : countAvailableProvidersByService(ids, activeProviderIds, matchingLocationIds);
 
         List<CatalogListingView> content = new ArrayList<>(ranked.size());
         for (var row : ranked) {
@@ -373,6 +391,8 @@ public class CatalogListingService {
             String icon = category != null && category.getIconKey() != null && !category.getIconKey().isBlank()
                     ? category.getIconKey() : parent == null ? null : parent.getIconKey();
             Double rating = row.getAverageRating() == null ? null : Math.round(row.getAverageRating() * 10.0) / 10.0;
+            long serviceProviderCount = availableProvidersByService.getOrDefault(service.getId(), 0L);
+            boolean serviceBookable = locationActiveAndCovered && serviceProviderCount > 0;
             content.add(new CatalogListingView(service.getId(), service.getCategorySlug(),
                     category == null ? readable(service.getCategorySlug()) : category.getName(),
                     parent == null ? service.getCategorySlug() : parent.getSlug(),
@@ -381,7 +401,8 @@ public class CatalogListingService {
                     service.getEstimatedMinutes(), List.of(), List.of(), List.of(), warranty != null,
                     warranty == null ? null : warranty.getDurationDays(), warranty == null ? null : warranty.getTerms(),
                     rating, row.getReviewCount() == null ? 0 : row.getReviewCount(),
-                    row.getBookingCount() == null ? 0 : row.getBookingCount(), coverageStatus, availableProviders, bookable));
+                    row.getBookingCount() == null ? 0 : row.getBookingCount(), coverageStatus,
+                    locationId == null ? availableProviders : serviceProviderCount, serviceBookable));
         }
         return new PageImpl<>(content, pageable, total);
     }
@@ -403,6 +424,29 @@ public class CatalogListingService {
                     .thenComparing(CatalogListingView::name, String.CASE_INSENSITIVE_ORDER);
             case NAME -> Comparator.comparing(CatalogListingView::name, String.CASE_INSENSITIVE_ORDER);
         };
+    }
+
+    private Map<UUID, Long> countAvailableProvidersByService(Collection<UUID> serviceIds,
+                                                              Set<UUID> activeProviderIds,
+                                                              Set<UUID> matchingLocationIds) {
+        if (serviceIds.isEmpty() || activeProviderIds.isEmpty() || matchingLocationIds.isEmpty()) return Map.of();
+        Set<UUID> availableProviderIds = areaAvailability
+                .findByLocationIdInAndAvailableTrue(matchingLocationIds).stream()
+                .map(ProviderAreaAvailability::getProviderId)
+                .filter(activeProviderIds::contains)
+                .collect(Collectors.toSet());
+        if (availableProviderIds.isEmpty()) return Map.of();
+
+        Map<UUID, Set<UUID>> providersByService = new HashMap<>();
+        capabilities.findByServiceIdInAndStatusAndEnabledTrue(serviceIds, ProviderCapabilityStatus.APPROVED)
+                .stream()
+                .filter(capability -> availableProviderIds.contains(capability.getProviderId()))
+                .forEach(capability -> providersByService
+                        .computeIfAbsent(capability.getServiceId(), ignored -> new HashSet<>())
+                        .add(capability.getProviderId()));
+        Map<UUID, Long> counts = new HashMap<>();
+        providersByService.forEach((serviceId, providers) -> counts.put(serviceId, (long) providers.size()));
+        return counts;
     }
 
     private ServiceCoverageStatus resolveCoverage(LocationNode node,

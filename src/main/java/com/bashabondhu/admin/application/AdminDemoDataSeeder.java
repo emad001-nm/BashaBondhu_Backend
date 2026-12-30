@@ -67,6 +67,7 @@ import com.bashabondhu.provider.persistence.ProviderPublicProfileRepository;
 import com.bashabondhu.provider.persistence.ProviderServiceCapabilityRepository;
 import com.bashabondhu.warranty.domain.WarrantyPolicy;
 import com.bashabondhu.warranty.persistence.WarrantyPolicyRepository;
+import org.springframework.core.io.ClassPathResource;
 import com.bashabondhu.refund.domain.RefundRequest;
 import com.bashabondhu.refund.domain.RefundHistory;
 import com.bashabondhu.refund.domain.RefundStatus;
@@ -130,6 +131,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 /**
@@ -519,11 +523,25 @@ public class AdminDemoDataSeeder implements ApplicationRunner {
         LocationNode dhakaDistrict = locations.findByParentIdAndCodeIgnoreCase(dhakaDivision.getId(), "dhaka")
                 .orElse(null);
         if (dhakaDistrict == null) return;
-        LocationNode thana = ensureLocation(dhakaDistrict, "Dhanmondi Thana", "dhanmondi",
-                LocationLevel.UPAZILA_THANA);
-        LocationNode ward = ensureLocation(thana, "Dhanmondi Ward 15", "ward-15", LocationLevel.UNION_WARD);
-        ensureLocation(ward, "Dhanmondi Residential Area", "dhanmondi-residential",
-                LocationLevel.AREA_LOCALITY);
+        Map<String, LocationNode> seeded = new HashMap<>();
+        seeded.put("dhaka", dhakaDistrict);
+        ClassPathResource resource = new ClassPathResource("data/demo-location-hierarchy.tsv");
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(resource.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            boolean header = true;
+            while ((line = reader.readLine()) != null) {
+                if (header) { header = false; continue; }
+                if (line.isBlank()) continue;
+                String[] cells = line.split("\\t", -1);
+                if (cells.length != 4) throw new IllegalStateException("Malformed demo location row: " + line);
+                LocationNode parent = seeded.get(cells[2]);
+                if (parent == null) throw new IllegalStateException("Demo location parent is missing: " + cells[2]);
+                LocationNode node = ensureLocation(parent, cells[3], cells[1], LocationLevel.valueOf(cells[0]));
+                seeded.put(cells[1], node);
+            }
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("Unable to read local demo location hierarchy.", exception);
+        }
     }
 
     private void seedServiceCoverage(List<LocationNode> divisions) {

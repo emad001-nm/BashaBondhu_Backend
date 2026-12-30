@@ -20,7 +20,11 @@ public class LocationBrowseService {
     }
     public List<LocationBrowseView> browse(UUID parentId, com.bashabondhu.location.domain.LocationLevel level, String query) {
         List<LocationNode> candidates;
-        if (parentId != null) candidates = locations.findByParentIdOrderByNameAsc(parentId);
+        if (parentId != null) {
+            LocationNode parent = locations.findById(parentId).orElse(null);
+            if (parent == null || !hasActiveAncestors(parent)) return List.of();
+            candidates = locations.findByParentIdOrderByNameAsc(parentId);
+        }
         else if (level != null) candidates = locations.findByLevelAndActiveTrueOrderByNameAsc(level);
         else candidates = locations.findByParentIdIsNullOrderByNameAsc();
         String term = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
@@ -34,7 +38,7 @@ public class LocationBrowseService {
     }
     public ServiceCoverageStatus status(UUID locationId) {
         LocationNode location = locations.findById(locationId).orElse(null);
-        if (location == null || !location.isActive()) return ServiceCoverageStatus.NOT_AVAILABLE;
+        if (location == null || !hasActiveAncestors(location)) return ServiceCoverageStatus.NOT_AVAILABLE;
         Map<UUID, LocationNode> byId = new HashMap<>();
         for (LocationNode cursor = location; cursor != null; cursor = cursor.getParentId() == null ? null : locations.findById(cursor.getParentId()).orElse(null)) byId.put(cursor.getId(), cursor);
         Map<UUID, ServiceAreaCoverage> coverage = new HashMap<>();
@@ -45,7 +49,7 @@ public class LocationBrowseService {
     }
     public List<LocationBrowseView> path(UUID locationId) {
         LocationNode location = locations.findById(locationId).orElse(null);
-        if (location == null || !location.isActive()) return List.of();
+        if (location == null || !hasActiveAncestors(location)) return List.of();
         List<LocationNode> nodes = new ArrayList<>();
         for (LocationNode cursor = location; cursor != null; cursor = cursor.getParentId() == null ? null : locations.findById(cursor.getParentId()).orElse(null)) {
             if (!cursor.isActive()) return List.of();
@@ -84,6 +88,17 @@ public class LocationBrowseService {
             }
         }
         return result;
+    }
+
+    private boolean hasActiveAncestors(LocationNode location) {
+        LocationNode cursor = location;
+        while (cursor != null) {
+            if (!cursor.isActive()) return false;
+            if (cursor.getParentId() == null) return true;
+            cursor = locations.findById(cursor.getParentId()).orElse(null);
+            if (cursor == null) return false;
+        }
+        return false;
     }
     private Map<UUID, ServiceAreaCoverage> coverageFor(Collection<UUID> locationIds) {
         Map<UUID, ServiceAreaCoverage> result = new HashMap<>();
