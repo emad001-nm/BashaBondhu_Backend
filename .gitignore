@@ -1,11 +1,64 @@
+# Environment variables & secrets (NEVER commit)
 .env
 .env.*
 !.env.example
 !.env.production.example
+*.local
+
+# Private keys, certificates & service accounts
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.crt
+*.der
+*.secret
+secrets/
+service-account*.json
+*-credentials.json
+client_secret*.json
+
+# Database dumps & backups
+*.sql
+*.dump
+*.bak
+*.sqlite
+*.sqlite3
+*.db
+
+# Maven & Java build outputs
 target/
-.idea/
-*.iml
-*.log
+*.jar
+*.war
+*.class
+.mvn/timing.properties
 hs_err_pid*
+replay_pid*
+
+# Local uploads & temp files
+uploads/
+*.tmp
+*.swp
+*.swo
+*~
+*.orig
+*.rej
+
+# IDE & editor files
+.idea/
+.vscode/
+*.iml
+.project
+.classpath
+.settings/
+
+# Logs
+*.log
+logs/
+
+# OS files
 .DS_Store
 Thumbs.db
+Desktop.ini

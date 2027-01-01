@@ -65,6 +65,55 @@ public class AdminController {
     @PreAuthorize("hasRole('ADMIN') or hasAnyAuthority('PERM_USER_VIEW','PERM_CUSTOMER_VIEW')")
     public AdminAccountInsightsView userInsights(@PathVariable UUID id) { return insights.forUser(id); }
 
+    @PostMapping("/users")
+    @ResponseStatus(HttpStatus.CREATED)
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminUserCredentialResult createUser(@AuthenticationPrincipal UUID actorId,
+                                                @Valid @RequestBody CreateAdminUserRequest request,
+                                                jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return admin.createUser(actorId, request, httpRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/users/{id}/reset-password")
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminUserCredentialResult resetUserPassword(@AuthenticationPrincipal UUID actorId,
+                                                       @PathVariable UUID id,
+                                                       @Valid @RequestBody AdminActionReasonRequest request,
+                                                       jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return admin.resetUserPassword(actorId, id, request.reason(), httpRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/users/{id}/block")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminUserView blockUser(@AuthenticationPrincipal UUID actorId,
+                                   @PathVariable UUID id,
+                                   @Valid @RequestBody AdminActionReasonRequest request,
+                                   jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return admin.blockUser(actorId, id, request.reason(), httpRequest.getRemoteAddr());
+    }
+
+    @PostMapping("/users/{id}/unblock")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminUserView unblockUser(@AuthenticationPrincipal UUID actorId,
+                                     @PathVariable UUID id,
+                                     @Valid @RequestBody AdminActionReasonRequest request,
+                                     jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return admin.unblockUser(actorId, id, request.reason(), httpRequest.getRemoteAddr());
+    }
+
+    @DeleteMapping("/users/{id}")
+    @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
+    @PreAuthorize("hasRole('ADMIN')")
+    public AdminUserView deleteUser(@AuthenticationPrincipal UUID actorId,
+                                    @PathVariable UUID id,
+                                    @RequestParam(required = false) String reason,
+                                    jakarta.servlet.http.HttpServletRequest httpRequest) {
+        return admin.deleteUser(actorId, id, reason, httpRequest.getRemoteAddr());
+    }
+
     @PatchMapping("/users/{id}/status")
     @CacheEvict(cacheNames = {"admin-overview", "public-featured-providers", "public-provider-search", "public-provider-card", "public-provider-profile"}, allEntries = true)
     @PreAuthorize("hasRole('ADMIN') or hasAuthority('PERM_USER_UPDATE')")

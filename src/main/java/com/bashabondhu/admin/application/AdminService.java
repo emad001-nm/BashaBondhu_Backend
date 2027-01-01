@@ -1,8 +1,11 @@
 package com.bashabondhu.admin.application;
 
+import com.bashabondhu.access.domain.UserAccessRole;
 import com.bashabondhu.admin.api.*;
 import com.bashabondhu.admin.domain.AdminAuditRecord;
+import com.bashabondhu.admin.domain.ManagerProfile;
 import com.bashabondhu.admin.persistence.AdminAuditRepository;
+import com.bashabondhu.auth.application.AppsScriptOtpSender;
 import com.bashabondhu.auth.domain.AccountStatus;
 import com.bashabondhu.auth.domain.Role;
 import com.bashabondhu.auth.domain.UserAccount;
@@ -41,12 +44,14 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
@@ -105,6 +110,14 @@ public class AdminService {
     private final MongoTemplate mongo;
     private final Executor overviewQueryExecutor;
     private final AuthAuthorityCache authorityCache;
+    private final PasswordEncoder passwordEncoder;
+    private final AppsScriptOtpSender mailSender;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
+    private static final String PWD_UPPER = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+    private static final String PWD_LOWER = "abcdefghijkmnopqrstuvwxyz";
+    private static final String PWD_DIGITS = "23456789";
+    private static final String PWD_SYMBOLS = "!@#$%^&*_-";
+    private static final String PWD_ALL = PWD_UPPER + PWD_LOWER + PWD_DIGITS + PWD_SYMBOLS;
 
     public AdminService(UserAccountRepository users,
                         AdminAuditRepository audits,
@@ -121,7 +134,9 @@ public class AdminService {
                         CustomerReviewRepository reviews,
                         MongoTemplate mongo,
                         @Qualifier("adminOverviewQueryExecutor") Executor overviewQueryExecutor,
-                        AuthAuthorityCache authorityCache) {
+                        AuthAuthorityCache authorityCache,
+                        PasswordEncoder passwordEncoder,
+                        AppsScriptOtpSender mailSender) {
         this.users = users;
         this.audits = audits;
         this.services = services;
@@ -138,6 +153,8 @@ public class AdminService {
         this.mongo = mongo;
         this.overviewQueryExecutor = overviewQueryExecutor;
         this.authorityCache = authorityCache;
+        this.passwordEncoder = passwordEncoder;
+        this.mailSender = mailSender;
     }
 
     @Cacheable(cacheNames = "admin-overview")
@@ -426,14 +443,138 @@ public class AdminService {
                 .map(this::toView);
     }
 
-    @Transactional
+    public AdminUserCredentialResult createUser(UUID actorId, CreateAdminUserRequest request, String remoteAddress) {
+        String fullName = request.fullName().trim();
+        String email = request.email().trim().toLowerCase(Locale.ROOT);
+        String phone = (request.phone() == null || request.phone().isBlank()) ? null : request.phone().trim();
+        Role role = request.role() == null ? Role.ADMIN : request.role();
+
+        if (users.existsByEmailIgnoreCase(email)) {
+            throw new ConflictException("An account with this email already exists.");
+        }
+        if (phone != null && users.existsByPhone(phone)) {
+            throw new ConflictException("An account with this phone number already exists.");
+        }
+
+        String temporaryPassword = generateTemporaryPassword();
+        UserAccount account = new UserAccount(fullName, email, phone, passwordEncoder.encode(temporaryPassword), role);
+        account.setStatus(AccountStatus.ACTIVE);
+        account.setEmailVerified(true);
+        UserAccount saved = users.save(account);
+
+        audits.save(new AdminAuditRecord(actorId, "USER_CREATED", "USER", saved.getId().toString(),
+                null, role.name() + " account created for " + email, remoteAddress));
+
+        String roleTitle = readableRole(role);
+        String emailBody = "Hello " + fullName + ",\n\n"
+                + "Your BashaBondhu " + roleTitle + " account has been created by an administrator.\n\n"
+                + "Login details:\n"
+                + "Name: " + fullName + "\n"
+                + "Email: " + email + "\n"
+                + "Temporary Password: " + temporaryPassword + "\n"
+                + "Role: " + roleTitle + "\n\n"
+                + "Please sign in and change your password after your first login.\n\n"
+                + "— BashaBondhu Team";
+
+        boolean emailSent = mailSender.sendMail(email, "Your BashaBondhu " + roleTitle + " Account Credentials", emailBody);
+        String message = emailSent
+                ? "Account created. Login details were sent to " + email + "."
+                : "Account created, but the email relay could not send the message. Copy the temporary password below and redeploy apps-script-otp.gs.";
+        return new AdminUserCredentialResult(toView(saved), emailSent, message, emailSent ? null : temporaryPassword);
+    }
+
+    public AdminUserCredentialResult resetUserPassword(UUID actorId, UUID userId, String reason, String remoteAddress) {
+        UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
+        if (target.getStatus() == AccountStatus.DELETED) {
+            throw new ConflictException("Cannot reset password for a deleted account.");
+        }
+        String trimmedReason = (reason == null || reason.isBlank()) ? "Password reset by administrator" : reason.trim();
+        String temporaryPassword = generateTemporaryPassword();
+        target.updatePasswordHash(passwordEncoder.encode(temporaryPassword));
+        UserAccount saved = users.save(target);
+        authorityCache.evict(userId);
+
+        audits.save(new AdminAuditRecord(actorId, "USER_PASSWORD_RESET", "USER", userId.toString(),
+                "***", "Temporary password issued: " + trimmedReason, remoteAddress));
+
+        String emailBody = "Hello " + saved.getFullName() + ",\n\n"
+                + "An administrator has reset the password for your BashaBondhu account.\n\n"
+                + "Email: " + saved.getEmail() + "\n"
+                + "New Temporary Password: " + temporaryPassword + "\n\n"
+                + "All previous sessions have been signed out. Please sign in and change this password right away.\n\n"
+                + "— BashaBondhu Team";
+
+        boolean emailSent = mailSender.sendMail(saved.getEmail(), "Your BashaBondhu Password Has Been Reset", emailBody);
+        String message = emailSent
+                ? "Password reset. A new temporary password was sent to " + saved.getEmail() + "."
+                : "Password reset, but the email relay could not send the message. Copy the temporary password below.";
+        return new AdminUserCredentialResult(toView(saved), emailSent, message, emailSent ? null : temporaryPassword);
+    }
+
+    public AdminUserView blockUser(UUID actorId, UUID userId, String reason, String remoteAddress) {
+        if (actorId.equals(userId)) throw new ConflictException("You cannot block your own account.");
+        UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
+        if (target.getStatus() == AccountStatus.DELETED) throw new ConflictException("Deleted accounts cannot be blocked.");
+        if (target.getRole() == Role.ADMIN && target.getStatus() == AccountStatus.ACTIVE
+                && users.countByRoleAndStatus(Role.ADMIN, AccountStatus.ACTIVE) <= 1) {
+            throw new ConflictException("Cannot block the last active administrator account.");
+        }
+        String trimmedReason = (reason == null || reason.isBlank()) ? "Blocked by administrator" : reason.trim();
+        AccountStatus previous = target.getStatus();
+        target.setStatus(AccountStatus.SUSPENDED);
+        UserAccount saved = users.save(target);
+        authorityCache.evict(userId);
+        audits.save(new AdminAuditRecord(actorId, "USER_BLOCKED", "USER", userId.toString(),
+                previous.name(), "SUSPENDED: " + trimmedReason, remoteAddress));
+        return toView(saved);
+    }
+
+    public AdminUserView unblockUser(UUID actorId, UUID userId, String reason, String remoteAddress) {
+        UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
+        if (target.getStatus() == AccountStatus.DELETED) throw new ConflictException("Deleted accounts cannot be reactivated.");
+        String trimmedReason = (reason == null || reason.isBlank()) ? "Unblocked by administrator" : reason.trim();
+        AccountStatus previous = target.getStatus();
+        target.setStatus(AccountStatus.ACTIVE);
+        UserAccount saved = users.save(target);
+        authorityCache.evict(userId);
+        audits.save(new AdminAuditRecord(actorId, "USER_UNBLOCKED", "USER", userId.toString(),
+                previous.name(), "ACTIVE: " + trimmedReason, remoteAddress));
+        return toView(saved);
+    }
+
+    public AdminUserView deleteUser(UUID actorId, UUID userId, String reason, String remoteAddress) {
+        if (actorId.equals(userId)) throw new ConflictException("You cannot delete your own account.");
+        UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
+        if (target.getRole() == Role.ADMIN && target.getStatus() == AccountStatus.ACTIVE
+                && users.countByRoleAndStatus(Role.ADMIN, AccountStatus.ACTIVE) <= 1) {
+            throw new ConflictException("Cannot delete the last active administrator account.");
+        }
+        String trimmedReason = (reason == null || reason.isBlank()) ? "Permanently deleted by administrator" : reason.trim();
+        AdminUserView snapshot = toView(target);
+
+        // Clean up attached role assignments & manager profile before removing the account document permanently.
+        mongo.remove(Query.query(Criteria.where("user_id").is(userId)), UserAccessRole.class);
+        mongo.remove(Query.query(Criteria.where("_id").is(userId)), ManagerProfile.class);
+        users.delete(target);
+        authorityCache.evict(userId);
+
+        audits.save(new AdminAuditRecord(actorId, "USER_PERMANENTLY_DELETED", "USER", userId.toString(),
+                snapshot.role().name() + "/" + snapshot.status().name() + " (" + snapshot.email() + ")",
+                "PERMANENTLY_DELETED: " + trimmedReason, remoteAddress));
+        return snapshot;
+    }
+
     public AdminUserView changeStatus(UUID actorId, UUID userId, ChangeAccountStatusRequest request, String remoteAddress) {
         if (actorId.equals(userId)) throw new ConflictException("You cannot change your own account status.");
         UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
         if (request.status() == AccountStatus.DELETED) {
-            throw new ConflictException("Account deletion requires a retention-policy workflow and is not available here.");
+            return deleteUser(actorId, userId, request.reason(), remoteAddress);
         }
-        if (target.getRole() == Role.ADMIN) throw new ConflictException("Administrator accounts require a separate protected recovery process.");
+        if (target.getRole() == Role.ADMIN && target.getStatus() == AccountStatus.ACTIVE
+                && request.status() != AccountStatus.ACTIVE
+                && users.countByRoleAndStatus(Role.ADMIN, AccountStatus.ACTIVE) <= 1) {
+            throw new ConflictException("Cannot deactivate or suspend the last active administrator account.");
+        }
         if (target.getStatus() == AccountStatus.DELETED) throw new ConflictException("Deleted accounts cannot be reactivated from this screen.");
         if (target.getStatus() == request.status()) return toView(target);
 
@@ -446,18 +587,19 @@ public class AdminService {
         return toView(saved);
     }
 
-    @Transactional
     public AdminUserView changeAccess(UUID actorId, UUID userId, ChangeAccountAccessRequest request, String remoteAddress) {
         if (actorId.equals(userId)) throw new ConflictException("You cannot change your own account access.");
         UserAccount target = users.findById(userId).orElseThrow(() -> new NotFoundException("User not found."));
-        if (target.getRole() == Role.ADMIN || request.role() == Role.ADMIN) {
-            throw new ConflictException("Administrator role changes require a separate protected workflow.");
-        }
         if (request.status() == AccountStatus.DELETED) {
-            throw new ConflictException("Account deletion requires a retention-policy workflow and is not available here.");
+            return deleteUser(actorId, userId, request.reason(), remoteAddress);
         }
         if (target.getStatus() == AccountStatus.DELETED) {
             throw new ConflictException("Deleted accounts cannot be reactivated from this screen.");
+        }
+        boolean leavingActiveAdmin = target.getRole() == Role.ADMIN && target.getStatus() == AccountStatus.ACTIVE
+                && (request.role() != Role.ADMIN || request.status() != AccountStatus.ACTIVE);
+        if (leavingActiveAdmin && users.countByRoleAndStatus(Role.ADMIN, AccountStatus.ACTIVE) <= 1) {
+            throw new ConflictException("Cannot downgrade or block the last active administrator account.");
         }
 
         String reason = request.reason().trim();
@@ -480,6 +622,32 @@ public class AdminService {
         UserAccount saved = users.save(target);
         authorityCache.evict(userId);
         return toView(saved);
+    }
+
+    private static String generateTemporaryPassword() {
+        List<Character> chars = new ArrayList<>(16);
+        chars.add(PWD_UPPER.charAt(SECURE_RANDOM.nextInt(PWD_UPPER.length())));
+        chars.add(PWD_LOWER.charAt(SECURE_RANDOM.nextInt(PWD_LOWER.length())));
+        chars.add(PWD_DIGITS.charAt(SECURE_RANDOM.nextInt(PWD_DIGITS.length())));
+        chars.add(PWD_SYMBOLS.charAt(SECURE_RANDOM.nextInt(PWD_SYMBOLS.length())));
+        for (int i = 4; i < 16; i++) {
+            chars.add(PWD_ALL.charAt(SECURE_RANDOM.nextInt(PWD_ALL.length())));
+        }
+        Collections.shuffle(chars, SECURE_RANDOM);
+        StringBuilder out = new StringBuilder(16);
+        for (char c : chars) out.append(c);
+        return out.toString();
+    }
+
+    private static String readableRole(Role role) {
+        return switch (role) {
+            case ADMIN -> "Admin";
+            case SERVICE_MANAGER -> "Service Manager";
+            case REGIONAL_OPERATOR -> "Regional Operator";
+            case SUPPORT_AGENT -> "Support Agent";
+            case PROVIDER -> "Provider";
+            case CUSTOMER -> "Customer";
+        };
     }
 
     public Page<AdminAuditView> auditLog(UUID actorId, String actorRole, String actionType, String entityType,

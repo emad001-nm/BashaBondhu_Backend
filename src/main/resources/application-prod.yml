@@ -40,6 +40,8 @@ app:
   otp:
     apps-script-url: ${APPS_SCRIPT_OTP_URL}
     apps-script-secret: ${APPS_SCRIPT_OTP_SECRET}
+  google:
+    client-id: ${GOOGLE_CLIENT_ID:}
 springdoc:
   api-docs:
     enabled: false

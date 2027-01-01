@@ -44,7 +44,13 @@ public class BearerTokenFilter extends OncePerRequestFilter {
         String path = request.getServletPath();
         String method = request.getMethod();
         if ("POST".equalsIgnoreCase(method)
-                && ("/api/v1/auth/login".equals(path) || "/api/v1/auth/register".equals(path))) {
+                && ("/api/v1/auth/login".equals(path)
+                || "/api/v1/auth/register".equals(path)
+                || "/api/v1/auth/google".equals(path)
+                || "/api/v1/auth/admin/google".equals(path)
+                || "/api/v1/auth/password-reset/request".equals(path)
+                || "/api/v1/auth/password-reset/verify".equals(path)
+                || "/api/v1/auth/password-reset/confirm".equals(path))) {
             return true;
         }
         if (!"GET".equalsIgnoreCase(method)) return false;

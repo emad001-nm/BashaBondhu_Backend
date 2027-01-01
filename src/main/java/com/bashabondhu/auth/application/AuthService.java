@@ -69,6 +69,56 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
+    public AuthResponse loginAdminWithGoogle(String verifiedEmail) {
+        UserAccount user = users.findByEmailIgnoreCase(normalizeEmail(verifiedEmail))
+                .filter(account -> account.isActive() && account.getRole() == Role.ADMIN)
+                .orElseThrow(() -> new BadCredentialsException("This Google account is not authorized for admin access."));
+        return response(user);
+    }
+
+    @Transactional
+    public AuthResponse loginOrRegisterCustomerWithGoogle(GoogleIdTokenVerifier.VerifiedGoogleUser googleUser) {
+        String email = normalizeEmail(googleUser.email());
+        UserAccount existing = users.findByEmailIgnoreCase(email).orElse(null);
+        if (existing != null) {
+            if (existing.getRole() != Role.CUSTOMER) {
+                throw new BadCredentialsException("This Google account belongs to a staff or provider role. Sign in from the dedicated login screen.");
+            }
+            if (!existing.isActive()) {
+                throw new BadCredentialsException("This account is not active. Please contact support.");
+            }
+            boolean changed = false;
+            if (!existing.isEmailVerified()) {
+                existing.setEmailVerified(true);
+                changed = true;
+            }
+            if ((existing.getPhotoUrl() == null || existing.getPhotoUrl().isBlank()) && googleUser.pictureUrl() != null) {
+                existing.updatePhotoUrl(googleUser.pictureUrl());
+                changed = true;
+            }
+            if (changed) existing = users.save(existing);
+            return response(existing);
+        }
+        String fallbackName = email.contains("@") ? email.substring(0, email.indexOf('@')) : "Customer";
+        String displayName = googleUser.fullName() != null && !googleUser.fullName().isBlank()
+                ? googleUser.fullName()
+                : fallbackName;
+        if (displayName.length() > 160) displayName = displayName.substring(0, 160);
+        UserAccount created = new UserAccount(
+                displayName,
+                email,
+                null,
+                passwordEncoder.encode(UUID.randomUUID().toString()),
+                Role.CUSTOMER);
+        created.setEmailVerified(true);
+        if (googleUser.pictureUrl() != null) {
+            created.updatePhotoUrl(googleUser.pictureUrl());
+        }
+        created = users.save(created);
+        return response(created);
+    }
+
+    @Transactional(readOnly = true)
     public AuthResponse.AccountView getAccount(UUID id) {
         UserAccount user = users.findById(id).orElseThrow(() -> new NotFoundException("Account not found."));
         return accountView(user);

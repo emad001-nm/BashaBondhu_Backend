@@ -50,7 +50,12 @@ The production profile uses Hibernate `validate`; it will not create tables. Imp
 2. In **Project Settings → Script properties**, add `OTP_SHARED_SECRET` with a new long random secret. Put the same value in Railway as `APPS_SCRIPT_OTP_SECRET`.
 3. Click **Deploy → New deployment → Web app**. Set **Execute as** to your account and access to **Anyone** so Railway can call it. The script checks the shared secret on every request; this URL and secret must stay backend-only.
 4. Copy the deployed `/exec` URL into Railway `APPS_SCRIPT_OTP_URL`.
-5. Password recovery codes are generated and bcrypt-hashed in the backend, expire after ten minutes, allow a 60-second resend cooldown, and have a five-attempt limit. Apps Script only sends the email. Test the flow after deployment from the login page's **Forgot password?** action.
+5. Add a random shared secret to Railway as `APPS_SCRIPT_OTP_SECRET`; it must match the Script property exactly. Keep both values private.
+6. Password recovery codes are generated and bcrypt-hashed in the backend, expire after ten minutes, allow a 60-second resend cooldown, and have a five-attempt limit. Apps Script only sends the email. Test the flow after deployment from the login page's **Forgot password?** action.
+
+## 5. Configure Google admin sign-in
+
+Create a Google OAuth 2.0 **Web application** client in Google Cloud Console. Add the deployed frontend origin to its authorized JavaScript origins, then set the client ID as `VITE_GOOGLE_CLIENT_ID` in Vercel and `GOOGLE_CLIENT_ID` in Railway. Use the same client ID for both. Only an existing active account with the `ADMIN` role can sign in; provision that account through the controlled bootstrap procedure.
 
 ## Keep local development separate
 

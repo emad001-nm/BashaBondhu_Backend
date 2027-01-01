@@ -23,11 +23,14 @@ public class AuthController {
     private final PasswordResetService passwordReset;
     private final AuthRateLimitService rateLimits;
     private final com.bashabondhu.auth.application.ProfileImageStorage profileImages;
+    private final com.bashabondhu.auth.application.GoogleIdTokenVerifier googleIdTokenVerifier;
 
     public AuthController(AuthService authService, PasswordResetService passwordReset, AuthRateLimitService rateLimits,
-                          com.bashabondhu.auth.application.ProfileImageStorage profileImages) {
+                          com.bashabondhu.auth.application.ProfileImageStorage profileImages,
+                          com.bashabondhu.auth.application.GoogleIdTokenVerifier googleIdTokenVerifier) {
         this.authService = authService; this.passwordReset = passwordReset; this.rateLimits = rateLimits;
         this.profileImages = profileImages;
+        this.googleIdTokenVerifier = googleIdTokenVerifier;
     }
 
     @PostMapping("/register")
@@ -44,16 +47,42 @@ public class AuthController {
         return authService.login(request);
     }
 
+    @PostMapping("/google")
+    @CacheEvict(cacheNames = "admin-overview", allEntries = true)
+    public AuthResponse customerGoogleLogin(@Valid @RequestBody GoogleAdminLogin request,
+                                            jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.check("google-login", http.getRemoteAddr(), 15, Duration.ofMinutes(15));
+        return authService.loginOrRegisterCustomerWithGoogle(googleIdTokenVerifier.verifiedUser(request.idToken()));
+    }
+
+    @PostMapping("/admin/google")
+    public AuthResponse adminGoogleLogin(@Valid @RequestBody GoogleAdminLogin request,
+                                         jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.check("admin-google-login", http.getRemoteAddr(), 10, Duration.ofMinutes(15));
+        return authService.loginAdminWithGoogle(googleIdTokenVerifier.verifiedEmail(request.idToken()));
+    }
+
     @PostMapping("/password-reset/request")
     public Message passwordResetRequest(@Valid @RequestBody PasswordResetRequest request, jakarta.servlet.http.HttpServletRequest http) {
-        rateLimits.check("password-reset", http.getRemoteAddr(), 5, Duration.ofHours(1));
+        String identity = http.getRemoteAddr() + ":" + request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        rateLimits.check("password-reset-req", identity, 10, Duration.ofMinutes(15));
         return new Message(passwordReset.request(request.email()));
+    }
+
+    @PostMapping("/password-reset/verify")
+    public PasswordResetVerifyResponse passwordResetVerify(@Valid @RequestBody PasswordResetVerifyRequest request,
+                                                           jakarta.servlet.http.HttpServletRequest http) {
+        String identity = http.getRemoteAddr() + ":" + request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        rateLimits.check("password-reset-verify", identity, 15, Duration.ofMinutes(15));
+        return new PasswordResetVerifyResponse(true, passwordReset.verifyOtp(request.email(), request.otp()));
     }
 
     @PostMapping("/password-reset/confirm")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    public void passwordResetConfirm(@Valid @RequestBody PasswordResetConfirm request) {
-        passwordReset.confirm(request.email(), request.otp(), request.newPassword());
+    public void passwordResetConfirm(@Valid @RequestBody PasswordResetConfirm request, jakarta.servlet.http.HttpServletRequest http) {
+        String identity = http.getRemoteAddr() + ":" + request.email().trim().toLowerCase(java.util.Locale.ROOT);
+        rateLimits.check("password-reset-confirm", identity, 15, Duration.ofMinutes(15));
+        passwordReset.confirm(request.email(), request.otp(), request.resetToken(), request.newPassword());
     }
 
     @GetMapping("/me")
@@ -84,8 +113,13 @@ public class AuthController {
     public record PasswordUpdate(@NotBlank String currentPassword,
             @NotBlank @Size(min = 12, max = 72) String newPassword) {}
     public record PasswordResetRequest(@NotBlank @Email @Size(max = 254) String email) {}
+    public record PasswordResetVerifyRequest(@NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = "[0-9]{6}") String otp) {}
+    public record PasswordResetVerifyResponse(boolean verified, String resetToken) {}
     public record PasswordResetConfirm(@NotBlank @Email @Size(max = 254) String email,
-            @NotBlank @Pattern(regexp = "[0-9]{6}") String otp,
+            @Pattern(regexp = "^$|^[0-9]{6}$") String otp,
+            @Size(max = 128) String resetToken,
             @NotBlank @Size(min = 12, max = 72) String newPassword) {}
     public record Message(String message) {}
+    public record GoogleAdminLogin(@NotBlank @Size(max = 8192) String idToken) {}
 }
